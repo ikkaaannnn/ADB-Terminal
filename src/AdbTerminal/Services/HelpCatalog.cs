@@ -257,6 +257,18 @@ public static class HelpCatalog
         },
         new()
         {
+            Command = "/cd",
+            Category = "File & Storage",
+            Usage = "/cd [folder]",
+            Desc = "Lihat atau pindah folder kerja lokal PC (mempermudah /sideload & /install).",
+            Subs = new()
+            {
+                new("[folder]", "Path folder tujuan (mendukung relative path, D:\\..., atau ~)")
+            },
+            Examples = new[] { "/cd", "/cd D:\\ROMs", "/cd ~/Downloads" }
+        },
+        new()
+        {
             Command = "/gamerule",
             Category = "Pengaturan Sistem",
             Usage = "/gamerule <anim|brightness|airplane|wifi|data> <val>",
@@ -305,10 +317,14 @@ public static class HelpCatalog
         {
             Command = "/sideload",
             Category = "TWRP & Sideload",
-            Usage = "/sideload <file.zip>",
-            Desc = "Flash paket ZIP (ROM/Magisk/GApps) melalui mode ADB Sideload.",
-            Subs = new() { new("<file.zip>", "Path atau nama file ZIP (mendukung Tab autocomplete file .zip)") },
-            Examples = new[] { "/sideload lineage-os.zip", "/sideload Magisk-v28.zip" }
+            Usage = "/sideload <file.zip|folder>",
+            Desc = "Flash paket ZIP (ROM/Magisk/GApps) melalui ADB Sideload (mendukung path folder).",
+            Subs = new()
+            {
+                new("<file.zip>", "Path file ZIP (Tab autocomplete mendukung browse subfolder)"),
+                new("<folder>", "Isi path folder: otomatis flash jika ada 1 ZIP, atau tampilkan daftar ZIP")
+            },
+            Examples = new[] { "/sideload rom\\lineage.zip", "/sideload D:\\ROMs", "/sideload \"My ROMs\\Magisk.zip\"" }
         },
         new()
         {

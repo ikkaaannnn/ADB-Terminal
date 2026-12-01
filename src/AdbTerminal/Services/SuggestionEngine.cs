@@ -87,10 +87,13 @@ public static class SuggestionEngine
                 switch (cmd)
                 {
                     case "/install":
-                        AddLocalFiles("*.apk", "File APK", prefix, AddItem);
+                        AddLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem);
                         break;
                     case "/sideload":
-                        AddLocalFiles("*.zip", "Paket Flashable ZIP", prefix, AddItem);
+                        AddLocalPathSuggestions("*.zip", "Paket Flashable ZIP", prefix, includeFiles: true, AddItem);
+                        break;
+                    case "/cd":
+                        AddLocalPathSuggestions(null, "Folder", prefix, includeFiles: false, AddItem);
                         break;
                     case "/help":
                         var helpPool = new List<string> { "all" };
@@ -160,7 +163,7 @@ public static class SuggestionEngine
                     case "/app":
                         if (arg1 is "install" or "downgrade" or "multi")
                         {
-                            AddLocalFiles("*.apk", "File APK", prefix, AddItem);
+                            AddLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem);
                         }
                         else if (arg1 == "list")
                         {
@@ -175,6 +178,12 @@ public static class SuggestionEngine
                         else if (arg1 == "kill" && "@a".StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                         {
                             AddItem("@a", "Hentikan semua proses latar belakang");
+                        }
+                        break;
+                    case "/file":
+                        if (arg1 == "push")
+                        {
+                            AddLocalPathSuggestions("*", "File lokal", prefix, includeFiles: true, AddItem);
                         }
                         break;
                     case "/input":
@@ -263,7 +272,9 @@ public static class SuggestionEngine
         var before = tokenStart > 0 ? buffer[..tokenStart] : string.Empty;
         var afterIdx = tokenStart + tokenLength;
         var after = afterIdx < buffer.Length ? buffer[afterIdx..] : string.Empty;
+        var isFolder = insert.EndsWith('\\') || insert.EndsWith('/');
         var needsSpace = string.IsNullOrEmpty(after)
+                      && !isFolder
                       && !insert.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
                       && !insert.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
         return needsSpace ? $"{before}{insert} {after}" : $"{before}{insert}{after}";
@@ -275,22 +286,99 @@ public static class SuggestionEngine
         return HelpCatalog.AliasMap.TryGetValue(lc, out var resolved) ? resolved : lc;
     }
 
-    private static void AddLocalFiles(string pattern, string tip, string prefix, Action<string, string> addItem)
+    private static void AddLocalPathSuggestions(
+        string? filePattern,
+        string fileTip,
+        string rawToken,
+        bool includeFiles,
+        Action<string, string> addItem)
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(Environment.CurrentDirectory, pattern))
+            var quoteChar = (rawToken.Length > 0 && (rawToken[0] == '"' || rawToken[0] == '\''))
+                ? rawToken[0]
+                : (char?)null;
+
+            var unquoted = quoteChar.HasValue ? rawToken[1..] : rawToken;
+            if (unquoted.Length > 0 && quoteChar.HasValue && unquoted[^1] == quoteChar.Value)
             {
-                var name = Path.GetFileName(file);
-                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                unquoted = unquoted[..^1];
+            }
+
+            // Jika user mengetik "D:" saja tanpa slash, normalisasi agar diarahkan ke "D:\"
+            if (unquoted.Length == 2 && char.IsLetter(unquoted[0]) && unquoted[1] == ':')
+            {
+                unquoted += Path.DirectorySeparatorChar;
+            }
+
+            var lastSep = Math.Max(unquoted.LastIndexOf('\\'), unquoted.LastIndexOf('/'));
+            var dirPart = lastSep >= 0 ? unquoted[..(lastSep + 1)] : string.Empty;
+            var namePrefix = lastSep >= 0 ? unquoted[(lastSep + 1)..] : unquoted;
+
+            string searchDir;
+            if (string.IsNullOrEmpty(dirPart))
+            {
+                searchDir = Environment.CurrentDirectory;
+            }
+            else
+            {
+                var expandedDir = ExpandHomePrefix(dirPart);
+                searchDir = Path.IsPathRooted(expandedDir)
+                    ? expandedDir
+                    : Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, expandedDir));
+            }
+
+            if (!Directory.Exists(searchDir)) return;
+
+            string FormatInsert(string rawCandidate, bool isDir)
+            {
+                var hasSpace = rawCandidate.Contains(' ');
+                if (quoteChar.HasValue || hasSpace)
                 {
-                    addItem(name, tip);
+                    var q = quoteChar ?? '"';
+                    // Biarkan quote terbuka pada folder agar user bisa langsung lanjut mengetik isi folder
+                    return isDir ? $"{q}{rawCandidate}" : $"{q}{rawCandidate}{q}";
+                }
+                return rawCandidate;
+            }
+
+            // 1. Subfolder terlebih dahulu (memudahkan navigasi folder)
+            foreach (var dir in Directory.EnumerateDirectories(searchDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                var dirName = Path.GetFileName(dir);
+                if (string.IsNullOrEmpty(dirName) || dirName.StartsWith('.')) continue;
+                if (!dirName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+
+                var candidate = $"{dirPart}{dirName}{Path.DirectorySeparatorChar}";
+                addItem(FormatInsert(candidate, isDir: true), "Folder (Tab untuk buka isi)");
+            }
+
+            // 2. File yang cocok di dalam folder tersebut
+            if (includeFiles && !string.IsNullOrEmpty(filePattern))
+            {
+                foreach (var file in Directory.EnumerateFiles(searchDir, filePattern).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                {
+                    var fileName = Path.GetFileName(file);
+                    if (!fileName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    var candidate = $"{dirPart}{fileName}";
+                    addItem(FormatInsert(candidate, isDir: false), fileTip);
                 }
             }
         }
         catch
         {
-            // Ignore filesystem enumeration failures
+            // Ignore unauthorized / invalid path enumeration errors
         }
+    }
+
+    private static string ExpandHomePrefix(string path)
+    {
+        if (path == "~" || path.StartsWith("~/") || path.StartsWith("~\\"))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return path.Length == 1 ? home : Path.Combine(home, path[2..]);
+        }
+        return path;
     }
 }

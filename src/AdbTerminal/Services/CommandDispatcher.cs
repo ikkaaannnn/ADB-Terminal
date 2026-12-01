@@ -194,6 +194,10 @@ public sealed class CommandDispatcher
                 await HandleFileAsync(tokens.Skip(1).ToList(), targetSerial, emit, Err, ct).ConfigureAwait(false);
                 break;
 
+            case "/cd":
+                HandleCd(tokens.Count > 1 ? string.Join(" ", tokens.Skip(1)) : null, Log, Err);
+                break;
+
             case "/gamerule":
                 await HandleGameruleAsync(Arg(1), Arg(2), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
@@ -207,12 +211,7 @@ public sealed class CommandDispatcher
                 break;
 
             case "/sideload":
-                if (string.IsNullOrEmpty(Arg(1)))
-                {
-                    Err("Expected file ZIP", "/sideload ");
-                    return;
-                }
-                await _adb.RunAdbAsync(new[] { "sideload", Arg(1)! }, targetSerial, emit, ct).ConfigureAwait(false);
+                await HandleSideloadAsync(tokens.Skip(1).ToList(), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/twrp":
@@ -853,5 +852,114 @@ public sealed class CommandDispatcher
                 err($"Unknown subcommand '{action}'", $"/twrp {action}");
                 break;
         }
+    }
+
+    private static string ExpandLocalPath(string rawPath)
+    {
+        var trimmed = rawPath.Trim();
+        if (trimmed == "~" || trimmed.StartsWith("~/") || trimmed.StartsWith("~\\"))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            trimmed = trimmed.Length == 1 ? home : Path.Combine(home, trimmed[2..]);
+        }
+        return Path.IsPathRooted(trimmed)
+            ? Path.GetFullPath(trimmed)
+            : Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, trimmed));
+    }
+
+    private static void HandleCd(
+        string? folder,
+        Action<string, ChatColor> log,
+        Action<string, string?> err)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            log($"Folder aktif: {Environment.CurrentDirectory}", ChatColor.Cyan);
+            return;
+        }
+
+        try
+        {
+            var resolved = ExpandLocalPath(folder);
+            if (!Directory.Exists(resolved))
+            {
+                err($"Folder tidak ditemukan: '{folder}'", $"/cd {folder}");
+                return;
+            }
+            Environment.CurrentDirectory = resolved;
+            log($"Folder aktif diubah ke: {resolved}", ChatColor.Green);
+        }
+        catch (Exception ex)
+        {
+            err($"Gagal membuka folder '{folder}': {ex.Message}", $"/cd {folder}");
+        }
+    }
+
+    private async Task HandleSideloadAsync(
+        List<string> args,
+        string? targetSerial,
+        Action<ChatLine> emit,
+        Action<string, ChatColor> log,
+        Action<string, string?> err,
+        CancellationToken ct)
+    {
+        if (args.Count == 0 || string.IsNullOrWhiteSpace(args[0]))
+        {
+            err("Expected file ZIP atau folder berisi ZIP", "/sideload ");
+            return;
+        }
+
+        var rawInput = args.Count > 1 ? string.Join(" ", args) : args[0];
+        string resolved;
+        try
+        {
+            resolved = ExpandLocalPath(rawInput);
+        }
+        catch
+        {
+            resolved = rawInput;
+        }
+
+        if (Directory.Exists(resolved))
+        {
+            var zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.TopDirectoryOnly)
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (zips.Count == 0)
+            {
+                zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.AllDirectories)
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+
+            if (zips.Count == 0)
+            {
+                err($"Tidak ada file .zip ditemukan di folder '{resolved}'.", $"/sideload {rawInput}");
+                return;
+            }
+
+            if (zips.Count == 1)
+            {
+                var singleZip = zips[0];
+                log($"Menemukan 1 ZIP di folder: {Path.GetFileName(singleZip)}", ChatColor.Cyan);
+                await _adb.RunAdbAsync(new[] { "sideload", singleZip }, targetSerial, emit, ct).ConfigureAwait(false);
+                return;
+            }
+
+            log($"Ditemukan {zips.Count} file .zip di '{resolved}'. Pilih salah satu:", ChatColor.Yellow);
+            foreach (var z in zips)
+            {
+                var rel = Path.GetRelativePath(Environment.CurrentDirectory, z);
+                var cmdHint = rel.Contains(' ') ? $"/sideload \"{rel}\"" : $"/sideload {rel}";
+                emit(ChatLine.Of(
+                    new ChatSegment("  • ", ChatColor.DarkGray),
+                    new ChatSegment(cmdHint, ChatColor.Cyan)));
+            }
+            return;
+        }
+
+        var targetZip = File.Exists(resolved) ? resolved : rawInput;
+        await _adb.RunAdbAsync(new[] { "sideload", targetZip }, targetSerial, emit, ct).ConfigureAwait(false);
     }
 }

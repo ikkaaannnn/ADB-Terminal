@@ -249,6 +249,16 @@ $script:McHelpData = [ordered]@{
         }
         Examples = @('/file ls /sdcard/Download', '/file push rom.zip /sdcard/', '/file pull /sdcard/adb_rec.mp4 .')
     }
+    '/cd' = @{
+        Category = 'File & Storage'
+        Usage    = '/cd [folder]'
+        Desc     = 'Lihat atau pindah folder kerja lokal PC (mempermudah /sideload & /install).'
+        Aliases  = @()
+        Subs     = [ordered]@{
+            '[folder]' = 'Path folder tujuan (mendukung relative path, D:\..., atau ~)'
+        }
+        Examples = @('/cd', '/cd D:\ROMs', '/cd ~/Downloads')
+    }
     '/gamerule' = @{
         Category = 'Pengaturan Sistem'
         Usage    = '/gamerule <anim|brightness|airplane|wifi|data> <val>'
@@ -290,13 +300,14 @@ $script:McHelpData = [ordered]@{
     }
     '/sideload' = @{
         Category = 'TWRP & Sideload'
-        Usage    = '/sideload <file.zip>'
-        Desc     = 'Flash paket ZIP (ROM/Magisk/GApps) melalui mode ADB Sideload.'
+        Usage    = '/sideload <file.zip|folder>'
+        Desc     = 'Flash paket ZIP (ROM/Magisk/GApps) melalui ADB Sideload (mendukung path folder).'
         Aliases  = @()
         Subs     = [ordered]@{
-            '<file.zip>' = 'Path atau nama file ZIP (mendukung Tab autocomplete file .zip)'
+            '<file.zip>' = 'Path file ZIP (Tab autocomplete mendukung browse subfolder)'
+            '<folder>'   = 'Isi path folder: otomatis flash jika ada 1 ZIP, atau tampilkan daftar ZIP'
         }
-        Examples = @('/sideload lineage-os.zip', '/sideload Magisk-v28.zip')
+        Examples = @('/sideload rom\lineage.zip', '/sideload D:\ROMs', '/sideload "My ROMs\Magisk.zip"')
     }
     '/twrp' = @{
         Category = 'TWRP & Sideload'
@@ -893,11 +904,72 @@ function /log {
     }
 }
 
+function script:Resolve-McLocalPath {
+    param([string]$RawPath)
+    $t = $RawPath.Trim()
+    if ($t -eq '~' -or $t -like '~/*' -or $t -like '~\*') {
+        $homeDir = $HOME
+        $t = if ($t.Length -eq 1) { $homeDir } else { Join-Path $homeDir $t.Substring(2) }
+    }
+    if ([System.IO.Path]::IsPathRooted($t)) {
+        return [System.IO.Path]::GetFullPath($t)
+    }
+    return [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $t))
+}
+
+function /cd {
+    param([Parameter(ValueFromRemainingArguments = $true)] [string[]]$Folder)
+    $raw = if ($Folder) { ($Folder -join ' ').Trim() } else { '' }
+    if (-not $raw) {
+        Write-McLog "Folder aktif: $((Get-Location).Path)" 'Cyan'
+        return
+    }
+    try {
+        $resolved = Resolve-McLocalPath $raw
+        if (-not (Test-Path -LiteralPath $resolved -PathType Container)) {
+            Write-McError "Folder tidak ditemukan: '$raw'" "/cd $raw"
+            return
+        }
+        Set-Location -LiteralPath $resolved
+        Write-McLog "Folder aktif diubah ke: $resolved" 'Green'
+    } catch {
+        Write-McError "Gagal membuka folder '$raw': $($_.Exception.Message)" "/cd $raw"
+    }
+}
+
 # --- 9. TWRP & Sideload (/sideload, /twrp) ---
 function /sideload {
-    param([Parameter(Position = 0)] [string]$Zip)
-    if (-not $Zip) { Write-McError "Expected file ZIP" "/sideload "; return }
-    Invoke-McAdb @('sideload', $Zip)
+    param([Parameter(ValueFromRemainingArguments = $true)] [string[]]$ZipOrFolder)
+    $raw = if ($ZipOrFolder) { ($ZipOrFolder -join ' ').Trim() } else { '' }
+    if (-not $raw) { Write-McError "Expected file ZIP atau folder berisi ZIP" "/sideload "; return }
+
+    $resolved = try { Resolve-McLocalPath $raw } catch { $raw }
+    if (Test-Path -LiteralPath $resolved -PathType Container) {
+        $zips = @(Get-ChildItem -LiteralPath $resolved -Filter '*.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($zips.Count -eq 0) {
+            $zips = @(Get-ChildItem -LiteralPath $resolved -Filter '*.zip' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)
+        }
+        if ($zips.Count -eq 0) {
+            Write-McError "Tidak ada file .zip ditemukan di folder '$resolved'." "/sideload $raw"
+            return
+        }
+        if ($zips.Count -eq 1) {
+            Write-McLog "Menemukan 1 ZIP di folder: $($zips[0].Name)" 'Cyan'
+            Invoke-McAdb @('sideload', $zips[0].FullName)
+            return
+        }
+        Write-McLog "Ditemukan $($zips.Count) file .zip di '$resolved'. Pilih salah satu:" 'Yellow'
+        $cwd = (Get-Location).Path.TrimEnd('\', '/') + '\'
+        foreach ($z in $zips) {
+            $disp = if ($z.FullName.StartsWith($cwd, [System.StringComparison]::OrdinalIgnoreCase)) { $z.FullName.Substring($cwd.Length) } else { $z.FullName }
+            $hint = if ($disp -match '\s') { "/sideload `"$disp`"" } else { "/sideload $disp" }
+            Write-Host "  - $hint" -ForegroundColor Cyan
+        }
+        return
+    }
+
+    $targetZip = if (Test-Path -LiteralPath $resolved -PathType Leaf) { $resolved } else { $raw }
+    Invoke-McAdb @('sideload', $targetZip)
 }
 
 function /twrp {
@@ -1047,6 +1119,67 @@ function script:Get-McSuggestions {
         return $lc
     }
 
+    $addLocalPathSuggestions = {
+        param([string]$FilePattern, [string]$FileTip, [string]$RawToken, [bool]$IncludeFiles)
+        try {
+            $quoteChar = if ($RawToken.Length -gt 0 -and ($RawToken[0] -eq '"' -or $RawToken[0] -eq "'")) { $RawToken[0] } else { $null }
+            $unquoted = if ($quoteChar) { $RawToken.Substring(1) } else { $RawToken }
+            if ($quoteChar -and $unquoted.Length -gt 0 -and $unquoted[$unquoted.Length - 1] -eq $quoteChar) {
+                $unquoted = $unquoted.Substring(0, $unquoted.Length - 1)
+            }
+            if ($unquoted.Length -eq 2 -and [char]::IsLetter($unquoted[0]) -and $unquoted[1] -eq ':') {
+                $unquoted += '\'
+            }
+
+            $lastSep = [math]::Max($unquoted.LastIndexOf('\'), $unquoted.LastIndexOf('/'))
+            $dirPart = if ($lastSep -ge 0) { $unquoted.Substring(0, $lastSep + 1) } else { '' }
+            $namePrefix = if ($lastSep -ge 0) { $unquoted.Substring($lastSep + 1) } else { $unquoted }
+
+            $cwd = (Get-Location).Path
+            $searchDir = if (-not $dirPart) {
+                $cwd
+            } else {
+                $exp = $dirPart
+                if ($exp -eq '~' -or $exp -like '~/*' -or $exp -like '~\*') {
+                    $exp = if ($exp.Length -eq 1) { $HOME } else { Join-Path $HOME $exp.Substring(2) }
+                }
+                if ([System.IO.Path]::IsPathRooted($exp)) { $exp } else { [System.IO.Path]::GetFullPath((Join-Path $cwd $exp)) }
+            }
+
+            if (-not (Test-Path -LiteralPath $searchDir -PathType Container)) { return }
+
+            $formatInsert = {
+                param([string]$Cand, [bool]$IsDir)
+                if ($quoteChar -or $Cand.Contains(' ')) {
+                    $q = if ($quoteChar) { $quoteChar } else { '"' }
+                    if ($IsDir) { return "$q$Cand" } else { return "$q$Cand$q" }
+                }
+                return $Cand
+            }
+
+            Get-ChildItem -LiteralPath $searchDir -Directory -ErrorAction SilentlyContinue |
+                Sort-Object Name |
+                ForEach-Object {
+                    if ($_.Name.StartsWith('.')) { return }
+                    if ($_.Name -like "$namePrefix*") {
+                        $cand = "$dirPart$($_.Name)\"
+                        & $addItem (& $formatInsert $cand $true) 'Folder (Tab untuk buka isi)'
+                    }
+                }
+
+            if ($IncludeFiles -and $FilePattern) {
+                Get-ChildItem -LiteralPath $searchDir -Filter $FilePattern -File -ErrorAction SilentlyContinue |
+                    Sort-Object Name |
+                    ForEach-Object {
+                        if ($_.Name -like "$namePrefix*") {
+                            $cand = "$dirPart$($_.Name)"
+                            & $addItem (& $formatInsert $cand $false) $FileTip
+                        }
+                    }
+            }
+        } catch {}
+    }
+
     if ($activeIdx -eq 0) {
         & $addCommandList $prefix $true
     } else {
@@ -1054,14 +1187,13 @@ function script:Get-McSuggestions {
         if ($activeIdx -eq 1) {
             switch ($cmd) {
                 '/install' {
-                    Get-ChildItem -Filter '*.apk' -ErrorAction SilentlyContinue |
-                        Where-Object { $_.Name -like "$prefix*" } |
-                        ForEach-Object { & $addItem $_.Name 'File APK' }
+                    & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
                 }
                 '/sideload' {
-                    Get-ChildItem -Filter '*.zip' -ErrorAction SilentlyContinue |
-                        Where-Object { $_.Name -like "$prefix*" } |
-                        ForEach-Object { & $addItem $_.Name 'Paket Flashable ZIP' }
+                    & $addLocalPathSuggestions '*.zip' 'Paket Flashable ZIP' $prefix $true
+                }
+                '/cd' {
+                    & $addLocalPathSuggestions $null 'Folder' $prefix $false
                 }
                 '/help' {
                     $totalPages = [math]::Ceiling($script:McHelpData.Count / 6)
@@ -1109,15 +1241,18 @@ function script:Get-McSuggestions {
                 }
                 '/app' {
                     if ($arg1 -in @('install', 'downgrade', 'multi')) {
-                        Get-ChildItem -Filter '*.apk' -ErrorAction SilentlyContinue |
-                            Where-Object { $_.Name -like "$prefix*" } |
-                            ForEach-Object { & $addItem $_.Name 'File APK' }
+                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
                     } elseif ($arg1 -eq 'list') {
                         foreach ($sc in @('all', '3rd', 'system')) {
                             if ($sc -like "$prefix*") { & $addItem $sc "Filter paket: $sc" }
                         }
                     } elseif ($arg1 -eq 'kill') {
                         if ('@a' -like "$prefix*") { & $addItem '@a' 'Hentikan semua proses latar belakang' }
+                    }
+                }
+                '/file' {
+                    if ($arg1 -eq 'push') {
+                        & $addLocalPathSuggestions '*' 'File lokal' $prefix $true
                     }
                 }
                 '/input' {
@@ -1177,7 +1312,8 @@ function script:Apply-McSuggestion {
     $before = if ($TokenStart -gt 0) { $Buffer.Substring(0, $TokenStart) } else { '' }
     $afterIdx = $TokenStart + $TokenLength
     $after = if ($afterIdx -lt $Buffer.Length) { $Buffer.Substring($afterIdx) } else { '' }
-    $suffix = if ([string]::IsNullOrEmpty($after) -and -not ($Insert -match '\.(apk|zip)$')) { ' ' } else { '' }
+    $isFolder = ($Insert -match '[\\/]$')
+    $suffix = if ([string]::IsNullOrEmpty($after) -and -not $isFolder -and -not ($Insert -match '\.(apk|zip)$')) { ' ' } else { '' }
     return "$before$Insert$suffix$after"
 }
 
@@ -2169,16 +2305,28 @@ Register-ArgumentCompleter -CommandName '/twrp' -ParameterName 'Arg1' -ScriptBlo
 
 Register-ArgumentCompleter -CommandName '/install' -ParameterName 'Apk' -ScriptBlock {
     param($cmd, $p, $word)
-    Get-ChildItem -Filter "*.apk" -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like "$word*" } |
-        ForEach-Object { [System.Management.Automation.CompletionResult]::new($_.Name, $_.Name, 'ProviderItem', 'File APK') }
+    $s = Get-McSuggestions "/install $word"
+    $s.Items | ForEach-Object {
+        $type = if ($_.Insert -match '[\\/]$') { 'ProviderContainer' } else { 'ProviderItem' }
+        [System.Management.Automation.CompletionResult]::new($_.Insert, $_.Label, $type, $_.Tip)
+    }
 }
 
-Register-ArgumentCompleter -CommandName '/sideload' -ParameterName 'Zip' -ScriptBlock {
+Register-ArgumentCompleter -CommandName '/sideload' -ParameterName 'ZipOrFolder' -ScriptBlock {
     param($cmd, $p, $word)
-    Get-ChildItem -Filter "*.zip" -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like "$word*" } |
-        ForEach-Object { [System.Management.Automation.CompletionResult]::new($_.Name, $_.Name, 'ProviderItem', 'Paket Flashable ZIP') }
+    $s = Get-McSuggestions "/sideload $word"
+    $s.Items | ForEach-Object {
+        $type = if ($_.Insert -match '[\\/]$') { 'ProviderContainer' } else { 'ProviderItem' }
+        [System.Management.Automation.CompletionResult]::new($_.Insert, $_.Label, $type, $_.Tip)
+    }
+}
+
+Register-ArgumentCompleter -CommandName '/cd' -ParameterName 'Folder' -ScriptBlock {
+    param($cmd, $p, $word)
+    $s = Get-McSuggestions "/cd $word"
+    $s.Items | ForEach-Object {
+        [System.Management.Automation.CompletionResult]::new($_.Insert, $_.Label, 'ProviderContainer', $_.Tip)
+    }
 }
 
 Register-McCompleter @('/chat') 'Mode' @{

@@ -320,7 +320,9 @@ public partial class MainWindow : Window
             var safeStart = Math.Clamp(_cycleStart, 0, buf.Length);
             var safeEnd = Math.Clamp(_cycleEnd, safeStart, buf.Length);
             var after = buf[safeEnd..];
+            var isFolder = item.Insert.EndsWith('\\') || item.Insert.EndsWith('/');
             var space = string.IsNullOrEmpty(after)
+                        && !isFolder
                         && !item.Insert.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
                         && !item.Insert.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
                 ? " "
