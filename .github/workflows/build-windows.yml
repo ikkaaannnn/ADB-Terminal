@@ -64,7 +64,6 @@ jobs:
           dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
             --self-contained false `
             -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
             -p:DebugType=none `
             -p:DebugSymbols=false `
             -o dist/win-x64-lite
