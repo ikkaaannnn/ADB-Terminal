@@ -1318,6 +1318,10 @@ function script:Start-McChatTui {
     $buffer = ''
     $cursorPos = 0
     $selIdx = 0
+    $isCycling = $false
+    $cycleItems = @()
+    $cycleStart = 0
+    $cycleEnd = 0
 
     $writeClipped = {
         param([string]$Text, [int]$MaxLen, [System.ConsoleColor]$Color)
@@ -1336,7 +1340,7 @@ function script:Start-McChatTui {
             $maxLineW = $w - 1
 
             $sug = Get-McSuggestions $buffer
-            $sugItems = @($sug.Items)
+            $sugItems = if ($isCycling -and $cycleItems.Count -gt 0) { @($cycleItems) } else { @($sug.Items) }
             if ($sugItems.Count -eq 0) { $selIdx = 0 }
             elseif ($selIdx -ge $sugItems.Count) { $selIdx = $sugItems.Count - 1 }
             elseif ($selIdx -lt 0) { $selIdx = 0 }
@@ -1353,7 +1357,7 @@ function script:Start-McChatTui {
             [Console]::SetCursorPosition(0, 0)
             [Console]::BackgroundColor = [System.ConsoleColor]::DarkGreen
             [Console]::ForegroundColor = [System.ConsoleColor]::White
-            $hdrText = ' MINECRAFT ADB CHATBOX | Tab: Complete | Up/Dn: Saran/History | PgUp/PgDn: Scroll | Esc: Keluar '
+            $hdrText = ' MINECRAFT ADB CHATBOX | Tab/Shift+Tab: Cycle | Up/Dn: Saran/History | PgUp/PgDn: Scroll | Esc: Keluar '
             if ($hdrText.Length -gt $maxLineW) { $hdrText = $hdrText.Substring(0, $maxLineW) }
             [Console]::Write($hdrText.PadRight($maxLineW))
             [Console]::ResetColor()
@@ -1461,8 +1465,10 @@ function script:Start-McChatTui {
 
             # 5. Baca tombol keyboard
             $key = [Console]::ReadKey($true)
+            $isShift = (($key.Modifiers -band [System.ConsoleModifiers]::Shift) -ne 0)
             switch ($key.Key) {
                 'Escape' {
+                    $isCycling = $false
                     if ($buffer.Length -gt 0) {
                         $buffer = ''
                         $cursorPos = 0
@@ -1472,6 +1478,7 @@ function script:Start-McChatTui {
                     }
                 }
                 'Enter' {
+                    $isCycling = $false
                     $lineToRun = $buffer
                     $buffer = ''
                     $cursorPos = 0
@@ -1491,17 +1498,52 @@ function script:Start-McChatTui {
                     }
                 }
                 'Tab' {
-                    if ($sugItems.Count -gt 0) {
-                        $chosen = $sugItems[$selIdx].Insert
+                    if ($isCycling -and $cycleItems.Count -gt 0) {
+                        $selIdx = if ($isShift) {
+                            if ($selIdx -le 0) { $cycleItems.Count - 1 } else { $selIdx - 1 }
+                        } else {
+                            ($selIdx + 1) % $cycleItems.Count
+                        }
+                        $chosen = $cycleItems[$selIdx].Insert
+                        $before = if ($cycleStart -gt 0) { $buffer.Substring(0, $cycleStart) } else { '' }
+                        $after = if ($cycleEnd -lt $buffer.Length) { $buffer.Substring($cycleEnd) } else { '' }
+                        $buffer = "$before$chosen$after"
+                        $cycleEnd = $cycleStart + $chosen.Length
+                        $cursorPos = $cycleEnd
+                    } elseif ($sugItems.Count -eq 1) {
+                        $chosen = $sugItems[0].Insert
                         $buffer = Apply-McSuggestion $buffer $sug.TokenStart $sug.TokenLength $chosen
                         $cursorPos = $buffer.Length
                         $selIdx = 0
+                        $isCycling = $false
+                    } elseif ($sugItems.Count -gt 1) {
+                        $isCycling = $true
+                        $cycleItems = @($sugItems)
+                        if ($isShift -and $selIdx -eq 0) { $selIdx = $cycleItems.Count - 1 }
+                        $chosen = $cycleItems[$selIdx].Insert
+                        $tokStart = $sug.TokenStart
+                        $tokEnd = $tokStart + $sug.TokenLength
+                        $before = if ($tokStart -gt 0) { $buffer.Substring(0, $tokStart) } else { '' }
+                        $after = if ($tokEnd -lt $buffer.Length) { $buffer.Substring($tokEnd) } else { '' }
+                        $buffer = "$before$chosen$after"
+                        $cycleStart = $tokStart
+                        $cycleEnd = $tokStart + $chosen.Length
+                        $cursorPos = $cycleEnd
                     }
                 }
                 'UpArrow' {
                     if ($sugItems.Count -gt 0) {
                         $selIdx = if ($selIdx -le 0) { $sugItems.Count - 1 } else { $selIdx - 1 }
+                        if ($isCycling) {
+                            $chosen = $cycleItems[$selIdx].Insert
+                            $before = if ($cycleStart -gt 0) { $buffer.Substring(0, $cycleStart) } else { '' }
+                            $after = if ($cycleEnd -lt $buffer.Length) { $buffer.Substring($cycleEnd) } else { '' }
+                            $buffer = "$before$chosen$after"
+                            $cycleEnd = $cycleStart + $chosen.Length
+                            $cursorPos = $cycleEnd
+                        }
                     } elseif ($history.Count -gt 0) {
+                        $isCycling = $false
                         if ($historyIdx -gt 0) { $historyIdx-- }
                         $buffer = $history[$historyIdx]
                         $cursorPos = $buffer.Length
@@ -1510,7 +1552,16 @@ function script:Start-McChatTui {
                 'DownArrow' {
                     if ($sugItems.Count -gt 0) {
                         $selIdx = ($selIdx + 1) % $sugItems.Count
+                        if ($isCycling) {
+                            $chosen = $cycleItems[$selIdx].Insert
+                            $before = if ($cycleStart -gt 0) { $buffer.Substring(0, $cycleStart) } else { '' }
+                            $after = if ($cycleEnd -lt $buffer.Length) { $buffer.Substring($cycleEnd) } else { '' }
+                            $buffer = "$before$chosen$after"
+                            $cycleEnd = $cycleStart + $chosen.Length
+                            $cursorPos = $cycleEnd
+                        }
                     } elseif ($history.Count -gt 0) {
+                        $isCycling = $false
                         if ($historyIdx -lt $history.Count - 1) {
                             $historyIdx++
                             $buffer = $history[$historyIdx]
@@ -1523,11 +1574,12 @@ function script:Start-McChatTui {
                 }
                 'PageUp'   { $scrollOffset = [math]::Min($maxScroll, $scrollOffset + 5) }
                 'PageDown' { $scrollOffset = [math]::Max(0, $scrollOffset - 5) }
-                'LeftArrow'  { if ($cursorPos -gt 0) { $cursorPos-- } }
-                'RightArrow' { if ($cursorPos -lt $buffer.Length) { $cursorPos++ } }
-                'Home' { $cursorPos = 0 }
-                'End'  { $cursorPos = $buffer.Length }
+                'LeftArrow'  { $isCycling = $false; if ($cursorPos -gt 0) { $cursorPos-- } }
+                'RightArrow' { $isCycling = $false; if ($cursorPos -lt $buffer.Length) { $cursorPos++ } }
+                'Home' { $isCycling = $false; $cursorPos = 0 }
+                'End'  { $isCycling = $false; $cursorPos = $buffer.Length }
                 'Backspace' {
+                    $isCycling = $false
                     if ($cursorPos -gt 0) {
                         $buffer = $buffer.Remove($cursorPos - 1, 1)
                         $cursorPos--
@@ -1535,6 +1587,7 @@ function script:Start-McChatTui {
                     }
                 }
                 'Delete' {
+                    $isCycling = $false
                     if ($cursorPos -lt $buffer.Length) {
                         $buffer = $buffer.Remove($cursorPos, 1)
                         $selIdx = 0
@@ -1542,6 +1595,7 @@ function script:Start-McChatTui {
                 }
                 default {
                     if ($key.KeyChar -ge [char]32) {
+                        $isCycling = $false
                         $buffer = $buffer.Insert($cursorPos, $key.KeyChar)
                         $cursorPos++
                         $selIdx = 0
@@ -1703,16 +1757,51 @@ function script:New-McChatGuiWindow {
     })
 
     $state = [pscustomobject]@{
-        History    = (New-Object System.Collections.Generic.List[string])
-        HistoryIdx = 0
-        LastSug    = (Get-McSuggestions '')
+        History            = (New-Object System.Collections.Generic.List[string])
+        HistoryIdx         = 0
+        LastSug            = (Get-McSuggestions '')
+        IsProgrammaticEdit = $false
+        IsCycling          = $false
+        CycleItems         = @()
+        CycleIndex         = 0
+        CycleStart         = 0
+        CycleEnd           = 0
+    }
+
+    $updateGhost = {
+        $buf = $chatInput.Text
+        if ($chatInput.CaretIndex -ne $buf.Length) { $ghostText.Text = ''; return }
+        if ($state.IsCycling -and $state.CycleItems.Count -gt 0) {
+            $act = $state.CycleItems[$state.CycleIndex]
+            $key = $act.Insert.ToLower()
+            if ($script:McHelpAliasMap.ContainsKey($key)) { $key = $script:McHelpAliasMap[$key] }
+            if ($state.CycleStart -eq 0 -and $script:McHelpData.Contains($key)) {
+                $u = $script:McHelpData[$key].Usage
+                if ($u.StartsWith($act.Insert, [System.StringComparison]::OrdinalIgnoreCase) -and $u.Length -gt $act.Insert.Length) {
+                    $ghostText.Text = "$buf$($u.Substring($act.Insert.Length))"
+                    return
+                }
+            }
+            $ghostText.Text = ''
+            return
+        }
+        $sel = $suggestList.SelectedItem
+        if ($suggestBox.Visibility -eq 'Visible' -and $sel -and $state.LastSug) {
+            $st = $state.LastSug.TokenStart
+            $ln = $state.LastSug.TokenLength
+            $pref = if ($st -ge 0 -and ($st + $ln) -le $buf.Length) { $buf.Substring($st, $ln) } else { '' }
+            if ($sel.Insert.StartsWith($pref, [System.StringComparison]::OrdinalIgnoreCase) -and $sel.Insert.Length -gt $pref.Length) {
+                $ghostText.Text = "$buf$($sel.Insert.Substring($pref.Length))"
+                return
+            }
+        }
+        $ghostText.Text = if ($state.LastSug.GhostHint) { "$buf$($state.LastSug.GhostHint)" } else { '' }
     }
 
     $refreshSuggestions = {
         $buf = $chatInput.Text
         $sug = Get-McSuggestions $buf
         $state.LastSug = $sug
-        $ghostText.Text = if ($sug.GhostHint -and $chatInput.CaretIndex -eq $buf.Length) { "$buf$($sug.GhostHint)" } else { '' }
         if ($sug.Items.Count -gt 0) {
             $suggestList.ItemsSource = $sug.Items
             $suggestList.SelectedIndex = 0
@@ -1721,11 +1810,24 @@ function script:New-McChatGuiWindow {
             $suggestList.ItemsSource = $null
             $suggestBox.Visibility = 'Collapsed'
         }
+        & $updateGhost
+    }
+
+    $setGuiInput = {
+        param([string]$Txt, [int]$Caret)
+        $state.IsProgrammaticEdit = $true
+        try {
+            $chatInput.Text = $Txt
+            $chatInput.CaretIndex = [math]::Max(0, [math]::Min($Caret, $Txt.Length))
+        } finally {
+            $state.IsProgrammaticEdit = $false
+        }
     }
 
     $completeSelected = {
         $item = $suggestList.SelectedItem
         if ($item -and $state.LastSug) {
+            $state.IsCycling = $false
             $newText = Apply-McSuggestion $chatInput.Text $state.LastSug.TokenStart $state.LastSug.TokenLength $item.Insert
             $chatInput.Text = $newText
             $chatInput.CaretIndex = $newText.Length
@@ -1742,25 +1844,80 @@ function script:New-McChatGuiWindow {
         $chatInput.Focus()
     })
 
-    $chatInput.Add_TextChanged({ & $refreshSuggestions })
+    $chatInput.Add_TextChanged({
+        if ($state.IsProgrammaticEdit) { return }
+        $state.IsCycling = $false
+        & $refreshSuggestions
+    })
     $suggestList.Add_MouseLeftButtonUp({ & $completeSelected })
 
     $chatInput.Add_PreviewKeyDown({
         param($s, $e)
+        $isShift = (([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Shift) -ne 0)
         switch ($e.Key) {
             'Tab' {
-                if ($suggestBox.Visibility -eq 'Visible' -and $suggestList.Items.Count -gt 0) {
-                    & $completeSelected
+                if ($state.IsCycling -and $state.CycleItems.Count -gt 0) {
+                    $state.CycleIndex = if ($isShift) {
+                        if ($state.CycleIndex -le 0) { $state.CycleItems.Count - 1 } else { $state.CycleIndex - 1 }
+                    } else {
+                        ($state.CycleIndex + 1) % $state.CycleItems.Count
+                    }
+                    $chosen = $state.CycleItems[$state.CycleIndex]
+                    $buf = $chatInput.Text
+                    $before = if ($state.CycleStart -gt 0) { $buf.Substring(0, $state.CycleStart) } else { '' }
+                    $after = if ($state.CycleEnd -lt $buf.Length) { $buf.Substring($state.CycleEnd) } else { '' }
+                    $newTxt = "$before$($chosen.Insert)$after"
+                    $state.CycleEnd = $state.CycleStart + $chosen.Insert.Length
+                    & $setGuiInput $newTxt $state.CycleEnd
+                    $suggestList.SelectedIndex = $state.CycleIndex
+                    $suggestList.ScrollIntoView($chosen)
+                    & $updateGhost
+                    $e.Handled = $true
+                } elseif ($suggestBox.Visibility -eq 'Visible' -and $suggestList.Items.Count -gt 0) {
+                    if ($state.LastSug.Items.Count -eq 1) {
+                        & $completeSelected
+                    } else {
+                        $state.IsCycling = $true
+                        $state.CycleItems = @($state.LastSug.Items)
+                        $curSel = if ($suggestList.SelectedIndex -ge 0) { $suggestList.SelectedIndex } else { 0 }
+                        $state.CycleIndex = if ($isShift -and $curSel -eq 0) { $state.CycleItems.Count - 1 } else { $curSel }
+                        $chosen = $state.CycleItems[$state.CycleIndex]
+                        $buf = $chatInput.Text
+                        $st = $state.LastSug.TokenStart
+                        $en = $st + $state.LastSug.TokenLength
+                        $before = if ($st -gt 0) { $buf.Substring(0, $st) } else { '' }
+                        $after = if ($en -lt $buf.Length) { $buf.Substring($en) } else { '' }
+                        $newTxt = "$before$($chosen.Insert)$after"
+                        $state.CycleStart = $st
+                        $state.CycleEnd = $st + $chosen.Insert.Length
+                        & $setGuiInput $newTxt $state.CycleEnd
+                        $suggestList.SelectedIndex = $state.CycleIndex
+                        $suggestList.ScrollIntoView($chosen)
+                        & $updateGhost
+                    }
                     $e.Handled = $true
                 }
             }
             'Up' {
                 if ($suggestBox.Visibility -eq 'Visible' -and $suggestList.Items.Count -gt 0) {
                     $idx = $suggestList.SelectedIndex
-                    $suggestList.SelectedIndex = if ($idx -le 0) { $suggestList.Items.Count - 1 } else { $idx - 1 }
+                    $nextIdx = if ($idx -le 0) { $suggestList.Items.Count - 1 } else { $idx - 1 }
+                    $suggestList.SelectedIndex = $nextIdx
                     $suggestList.ScrollIntoView($suggestList.SelectedItem)
+                    if ($state.IsCycling -and $nextIdx -lt $state.CycleItems.Count) {
+                        $state.CycleIndex = $nextIdx
+                        $chosen = $state.CycleItems[$nextIdx]
+                        $buf = $chatInput.Text
+                        $before = if ($state.CycleStart -gt 0) { $buf.Substring(0, $state.CycleStart) } else { '' }
+                        $after = if ($state.CycleEnd -lt $buf.Length) { $buf.Substring($state.CycleEnd) } else { '' }
+                        $newTxt = "$before$($chosen.Insert)$after"
+                        $state.CycleEnd = $state.CycleStart + $chosen.Insert.Length
+                        & $setGuiInput $newTxt $state.CycleEnd
+                    }
+                    & $updateGhost
                     $e.Handled = $true
                 } elseif ($state.History.Count -gt 0) {
+                    $state.IsCycling = $false
                     if ($state.HistoryIdx -gt 0) { $state.HistoryIdx-- }
                     $chatInput.Text = $state.History[$state.HistoryIdx]
                     $chatInput.CaretIndex = $chatInput.Text.Length
@@ -1769,10 +1926,23 @@ function script:New-McChatGuiWindow {
             }
             'Down' {
                 if ($suggestBox.Visibility -eq 'Visible' -and $suggestList.Items.Count -gt 0) {
-                    $suggestList.SelectedIndex = ($suggestList.SelectedIndex + 1) % $suggestList.Items.Count
+                    $nextIdx = ($suggestList.SelectedIndex + 1) % $suggestList.Items.Count
+                    $suggestList.SelectedIndex = $nextIdx
                     $suggestList.ScrollIntoView($suggestList.SelectedItem)
+                    if ($state.IsCycling -and $nextIdx -lt $state.CycleItems.Count) {
+                        $state.CycleIndex = $nextIdx
+                        $chosen = $state.CycleItems[$nextIdx]
+                        $buf = $chatInput.Text
+                        $before = if ($state.CycleStart -gt 0) { $buf.Substring(0, $state.CycleStart) } else { '' }
+                        $after = if ($state.CycleEnd -lt $buf.Length) { $buf.Substring($state.CycleEnd) } else { '' }
+                        $newTxt = "$before$($chosen.Insert)$after"
+                        $state.CycleEnd = $state.CycleStart + $chosen.Insert.Length
+                        & $setGuiInput $newTxt $state.CycleEnd
+                    }
+                    & $updateGhost
                     $e.Handled = $true
                 } elseif ($state.History.Count -gt 0) {
+                    $state.IsCycling = $false
                     if ($state.HistoryIdx -lt $state.History.Count - 1) {
                         $state.HistoryIdx++
                         $chatInput.Text = $state.History[$state.HistoryIdx]
@@ -1785,6 +1955,7 @@ function script:New-McChatGuiWindow {
                 }
             }
             'Return' {
+                $state.IsCycling = $false
                 $lineToRun = $chatInput.Text
                 $chatInput.Text = ''
                 if (-not [string]::IsNullOrWhiteSpace($lineToRun)) {
@@ -1800,6 +1971,7 @@ function script:New-McChatGuiWindow {
                 $e.Handled = $true
             }
             'Escape' {
+                $state.IsCycling = $false
                 if ($chatInput.Text.Length -gt 0) {
                     $chatInput.Text = ''
                 } else {

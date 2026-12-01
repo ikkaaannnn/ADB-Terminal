@@ -9,6 +9,12 @@
     <RootNamespace>AdbTerminal</RootNamespace>
     <Version>1.0.0</Version>
     <Product>ADB-Terminal (Minecraft Chatbox Edition)</Product>
-    <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka chatbox ala Minecraft.</Description>
+    <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka chatbox ala Minecraft beserta Android Platform Tools bawaan.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\platform-tools.zip"
+                      LogicalName="AdbTerminal.Assets.platform-tools.zip"
+                      Condition="Exists('Assets\platform-tools.zip')" />
+  </ItemGroup>
 </Project>

@@ -343,6 +343,10 @@ public sealed class CommandDispatcher
                 await _adb.RunAdbAsync(new[] { "start-server" }, null, emit, ct).ConfigureAwait(false);
                 log("ADB server siap!", ChatColor.Green);
                 break;
+            case "path":
+                log($"Platform Tools aktif: {_adb.AdbSourceLabel}", ChatColor.Cyan);
+                await _adb.RunAdbAsync(new[] { "version" }, null, emit, ct).ConfigureAwait(false);
+                break;
             default:
                 err($"Unknown subcommand '{action}'", $"/dev {action}");
                 break;

@@ -25,6 +25,14 @@ public partial class MainWindow : Window
     private SuggestionResult _lastSuggestions = new();
     private bool _isExecuting;
 
+    // Minecraft Brigadier Tab-cycling state
+    private bool _isProgrammaticEdit;
+    private bool _isCycling;
+    private List<SuggestionItem> _cycleItems = new();
+    private int _cycleIndex;
+    private int _cycleStart;
+    private int _cycleEnd;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -41,14 +49,18 @@ public partial class MainWindow : Window
             new ChatSegment("ADB-Terminal (Minecraft Chatbox) siap! Ketik ", ChatColor.Gray),
             new ChatSegment("/", ChatColor.Yellow),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
-            new ChatSegment("Tab", ChatColor.Cyan),
-            new ChatSegment(" autocomplete, ", ChatColor.Gray),
+            new ChatSegment("Tab / Shift+Tab", ChatColor.Cyan),
+            new ChatSegment(" cycle autocomplete, ", ChatColor.Gray),
             new ChatSegment("/help", ChatColor.Yellow),
             new ChatSegment(" untuk panduan.", ChatColor.Gray)));
 
         Loaded += async (_, _) =>
         {
             ChatInput.Focus();
+            var sourceLabel = await Task.Run(() => _adb.AdbSourceLabel);
+            AppendLine(ChatLine.Of(
+                new ChatSegment("[ADB] ", ChatColor.Green),
+                new ChatSegment($"Platform Tools: {sourceLabel}", ChatColor.DarkCyan)));
             await RefreshDeviceCountAsync();
             _deviceTimer.Start();
         };
@@ -145,15 +157,76 @@ public partial class MainWindow : Window
         ChatLog.ScrollToEnd();
     }
 
+    private void SetInputProgrammatically(string text, int caretIndex)
+    {
+        _isProgrammaticEdit = true;
+        try
+        {
+            ChatInput.Text = text;
+            ChatInput.CaretIndex = Math.Clamp(caretIndex, 0, text.Length);
+        }
+        finally
+        {
+            _isProgrammaticEdit = false;
+        }
+    }
+
+    private void ResetCycling()
+    {
+        _isCycling = false;
+        _cycleItems = new List<SuggestionItem>();
+        _cycleIndex = 0;
+        _cycleStart = 0;
+        _cycleEnd = 0;
+    }
+
+    private void UpdateGhostHint()
+    {
+        var buf = ChatInput.Text;
+        if (ChatInput.CaretIndex != buf.Length)
+        {
+            GhostText.Text = string.Empty;
+            return;
+        }
+
+        if (_isCycling && _cycleItems.Count > 0 && _cycleIndex >= 0 && _cycleIndex < _cycleItems.Count)
+        {
+            var active = _cycleItems[_cycleIndex];
+            if (_cycleStart == 0 && HelpCatalog.TryResolve(active.Insert, out var entry) && entry is not null)
+            {
+                if (entry.Usage.StartsWith(active.Insert, StringComparison.OrdinalIgnoreCase) && entry.Usage.Length > active.Insert.Length)
+                {
+                    GhostText.Text = $"{buf}{entry.Usage[active.Insert.Length..]}";
+                    return;
+                }
+            }
+            GhostText.Text = string.Empty;
+            return;
+        }
+
+        if (SuggestBox.Visibility == Visibility.Visible && SuggestList.SelectedItem is SuggestionItem sel)
+        {
+            var start = _lastSuggestions.TokenStart;
+            var len = _lastSuggestions.TokenLength;
+            var prefix = (start >= 0 && start + len <= buf.Length) ? buf.Substring(start, len) : string.Empty;
+
+            if (sel.Insert.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && sel.Insert.Length > prefix.Length)
+            {
+                GhostText.Text = $"{buf}{sel.Insert[prefix.Length..]}";
+                return;
+            }
+        }
+
+        GhostText.Text = !string.IsNullOrEmpty(_lastSuggestions.GhostHint)
+            ? $"{buf}{_lastSuggestions.GhostHint}"
+            : string.Empty;
+    }
+
     private void RefreshSuggestions()
     {
         var buf = ChatInput.Text;
         var sug = SuggestionEngine.GetSuggestions(buf);
         _lastSuggestions = sug;
-
-        GhostText.Text = !string.IsNullOrEmpty(sug.GhostHint) && ChatInput.CaretIndex == buf.Length
-            ? $"{buf}{sug.GhostHint}"
-            : string.Empty;
 
         if (sug.Items.Count > 0)
         {
@@ -166,18 +239,108 @@ public partial class MainWindow : Window
             SuggestList.ItemsSource = null;
             SuggestBox.Visibility = Visibility.Collapsed;
         }
+
+        UpdateGhostHint();
     }
 
-    private void CompleteSelectedSuggestion()
+    private void HandleTabCompletion(bool reverse)
+    {
+        // Mode 1: Sudah dalam siklus Tab -> ganti token in-place ke kandidat berikutnya/sebelumnya
+        if (_isCycling && _cycleItems.Count > 0)
+        {
+            _cycleIndex = reverse
+                ? (_cycleIndex - 1 + _cycleItems.Count) % _cycleItems.Count
+                : (_cycleIndex + 1) % _cycleItems.Count;
+
+            var chosen = _cycleItems[_cycleIndex];
+            var buf = ChatInput.Text;
+            var safeStart = Math.Clamp(_cycleStart, 0, buf.Length);
+            var safeEnd = Math.Clamp(_cycleEnd, safeStart, buf.Length);
+            var newText = string.Concat(buf[..safeStart], chosen.Insert, buf[safeEnd..]);
+
+            SetInputProgrammatically(newText, safeStart + chosen.Insert.Length);
+            _cycleEnd = safeStart + chosen.Insert.Length;
+
+            SuggestList.SelectedIndex = _cycleIndex;
+            SuggestList.ScrollIntoView(chosen);
+            UpdateGhostHint();
+            return;
+        }
+
+        if (SuggestBox.Visibility != Visibility.Visible || SuggestList.Items.Count == 0)
+        {
+            return;
+        }
+
+        // Mode 2: Hanya 1 saran cocok -> langsung lengkapi + spasi agar argumen berikutnya muncul
+        if (_lastSuggestions.Items.Count == 1)
+        {
+            var only = _lastSuggestions.Items[0];
+            var newText = SuggestionEngine.ApplySuggestion(
+                ChatInput.Text,
+                _lastSuggestions.TokenStart,
+                _lastSuggestions.TokenLength,
+                only.Insert);
+
+            ResetCycling();
+            ChatInput.Text = newText;
+            ChatInput.CaretIndex = newText.Length;
+            ChatInput.Focus();
+            return;
+        }
+
+        // Mode 3: Banyak saran -> mulai siklus Tab ala Minecraft tanpa spasi akhir
+        _isCycling = true;
+        _cycleItems = _lastSuggestions.Items;
+        var curSelected = SuggestList.SelectedIndex >= 0 ? SuggestList.SelectedIndex : 0;
+        _cycleIndex = (reverse && curSelected == 0) ? _cycleItems.Count - 1 : curSelected;
+
+        var firstChosen = _cycleItems[_cycleIndex];
+        var currentBuf = ChatInput.Text;
+        var tokStart = Math.Clamp(_lastSuggestions.TokenStart, 0, currentBuf.Length);
+        var tokEnd = Math.Clamp(tokStart + _lastSuggestions.TokenLength, tokStart, currentBuf.Length);
+        var replaced = string.Concat(currentBuf[..tokStart], firstChosen.Insert, currentBuf[tokEnd..]);
+
+        _cycleStart = tokStart;
+        _cycleEnd = tokStart + firstChosen.Insert.Length;
+
+        SetInputProgrammatically(replaced, _cycleEnd);
+        SuggestList.SelectedIndex = _cycleIndex;
+        SuggestList.ScrollIntoView(firstChosen);
+        UpdateGhostHint();
+    }
+
+    private void CompleteClickedSuggestion()
     {
         if (SuggestList.SelectedItem is not SuggestionItem item) return;
-        var newText = SuggestionEngine.ApplySuggestion(
+
+        if (_isCycling)
+        {
+            var buf = ChatInput.Text;
+            var safeStart = Math.Clamp(_cycleStart, 0, buf.Length);
+            var safeEnd = Math.Clamp(_cycleEnd, safeStart, buf.Length);
+            var after = buf[safeEnd..];
+            var space = string.IsNullOrEmpty(after)
+                        && !item.Insert.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
+                        && !item.Insert.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                ? " "
+                : string.Empty;
+            var newText = string.Concat(buf[..safeStart], item.Insert, space, after);
+            ResetCycling();
+            ChatInput.Text = newText;
+            ChatInput.CaretIndex = safeStart + item.Insert.Length + space.Length;
+            ChatInput.Focus();
+            return;
+        }
+
+        var completed = SuggestionEngine.ApplySuggestion(
             ChatInput.Text,
             _lastSuggestions.TokenStart,
             _lastSuggestions.TokenLength,
             item.Insert);
-        ChatInput.Text = newText;
-        ChatInput.CaretIndex = newText.Length;
+        ResetCycling();
+        ChatInput.Text = completed;
+        ChatInput.CaretIndex = completed.Length;
         ChatInput.Focus();
     }
 
@@ -272,9 +435,14 @@ public partial class MainWindow : Window
     private void MaxBtn_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void ChatInput_TextChanged(object sender, TextChangedEventArgs e) => RefreshSuggestions();
+    private void ChatInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isProgrammaticEdit) return;
+        ResetCycling();
+        RefreshSuggestions();
+    }
 
-    private void SuggestList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CompleteSelectedSuggestion();
+    private void SuggestList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CompleteClickedSuggestion();
 
     private async void ChatInput_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -288,24 +456,40 @@ public partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.Tab:
-                if (SuggestBox.Visibility == Visibility.Visible && SuggestList.Items.Count > 0)
+            {
+                var reverse = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                if (_isCycling || (SuggestBox.Visibility == Visibility.Visible && SuggestList.Items.Count > 0))
                 {
-                    CompleteSelectedSuggestion();
-                    e.Handled = true;
+                    HandleTabCompletion(reverse);
                 }
+                e.Handled = true;
                 break;
+            }
 
             case Key.Up:
                 if (SuggestBox.Visibility == Visibility.Visible && SuggestList.Items.Count > 0)
                 {
                     var idx = SuggestList.SelectedIndex;
-                    SuggestList.SelectedIndex = idx <= 0 ? SuggestList.Items.Count - 1 : idx - 1;
+                    var nextIdx = idx <= 0 ? SuggestList.Items.Count - 1 : idx - 1;
+                    SuggestList.SelectedIndex = nextIdx;
                     SuggestList.ScrollIntoView(SuggestList.SelectedItem);
+                    if (_isCycling && nextIdx < _cycleItems.Count)
+                    {
+                        _cycleIndex = nextIdx;
+                        var buf = ChatInput.Text;
+                        var s = Math.Clamp(_cycleStart, 0, buf.Length);
+                        var en = Math.Clamp(_cycleEnd, s, buf.Length);
+                        var ins = _cycleItems[_cycleIndex].Insert;
+                        SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
+                        _cycleEnd = s + ins.Length;
+                    }
+                    UpdateGhostHint();
                     e.Handled = true;
                 }
                 else if (_history.Count > 0)
                 {
                     if (_historyIndex > 0) _historyIndex--;
+                    ResetCycling();
                     ChatInput.Text = _history[_historyIndex];
                     ChatInput.CaretIndex = ChatInput.Text.Length;
                     e.Handled = true;
@@ -315,12 +499,25 @@ public partial class MainWindow : Window
             case Key.Down:
                 if (SuggestBox.Visibility == Visibility.Visible && SuggestList.Items.Count > 0)
                 {
-                    SuggestList.SelectedIndex = (SuggestList.SelectedIndex + 1) % SuggestList.Items.Count;
+                    var nextIdx = (SuggestList.SelectedIndex + 1) % SuggestList.Items.Count;
+                    SuggestList.SelectedIndex = nextIdx;
                     SuggestList.ScrollIntoView(SuggestList.SelectedItem);
+                    if (_isCycling && nextIdx < _cycleItems.Count)
+                    {
+                        _cycleIndex = nextIdx;
+                        var buf = ChatInput.Text;
+                        var s = Math.Clamp(_cycleStart, 0, buf.Length);
+                        var en = Math.Clamp(_cycleEnd, s, buf.Length);
+                        var ins = _cycleItems[_cycleIndex].Insert;
+                        SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
+                        _cycleEnd = s + ins.Length;
+                    }
+                    UpdateGhostHint();
                     e.Handled = true;
                 }
                 else if (_history.Count > 0)
                 {
+                    ResetCycling();
                     if (_historyIndex < _history.Count - 1)
                     {
                         _historyIndex++;
@@ -339,6 +536,7 @@ public partial class MainWindow : Window
             case Key.Return:
             {
                 var line = ChatInput.Text;
+                ResetCycling();
                 ChatInput.Text = string.Empty;
                 e.Handled = true;
                 await ExecuteInputAsync(line);
@@ -346,6 +544,7 @@ public partial class MainWindow : Window
             }
 
             case Key.Escape:
+                ResetCycling();
                 if (ChatInput.Text.Length > 0)
                 {
                     ChatInput.Text = string.Empty;

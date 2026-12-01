@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using AdbTerminal.Models;
@@ -9,13 +12,37 @@ namespace AdbTerminal.Services;
 
 public sealed class AdbRunner
 {
+    private const string EmbeddedPlatformToolsResource = "AdbTerminal.Assets.platform-tools.zip";
+
     private readonly object _sync = new();
+    private readonly object _resolveSync = new();
     private CancellationTokenSource? _activeCts;
     private Process? _activeProcess;
+    private string? _resolvedAdbPath;
+    private string? _resolvedToolsDir;
+    private string _adbSourceLabel = "Belum diperiksa";
 
     public bool IsRunning
     {
         get { lock (_sync) return _activeProcess is not null || _activeCts is not null; }
+    }
+
+    public string AdbSourceLabel
+    {
+        get
+        {
+            EnsureAdbResolved();
+            return _adbSourceLabel;
+        }
+    }
+
+    public string? ResolvedAdbPath
+    {
+        get
+        {
+            EnsureAdbResolved();
+            return _resolvedAdbPath;
+        }
     }
 
     public event Action<bool>? RunningStateChanged;
@@ -39,6 +66,146 @@ public sealed class AdbRunner
             }
         }
         catch { }
+    }
+
+    public string EnsureAdbResolved()
+    {
+        lock (_resolveSync)
+        {
+            if (!string.IsNullOrEmpty(_resolvedAdbPath) && File.Exists(_resolvedAdbPath))
+            {
+                return _resolvedAdbPath;
+            }
+
+            // 1. Cek folder platform-tools tepat di sebelah aplikasi
+            var baseDir = AppContext.BaseDirectory;
+            var adjacentCandidates = new[]
+            {
+                Path.Combine(baseDir, "platform-tools", "adb.exe"),
+                Path.Combine(baseDir, "adb.exe")
+            };
+            foreach (var candidate in adjacentCandidates)
+            {
+                if (File.Exists(candidate))
+                {
+                    _resolvedAdbPath = candidate;
+                    _resolvedToolsDir = Path.GetDirectoryName(candidate);
+                    _adbSourceLabel = $"Bundled ({_resolvedToolsDir})";
+                    return _resolvedAdbPath;
+                }
+            }
+
+            // 2. Ekstrak platform-tools.zip yang tertanam di dalam .exe (jika ada)
+            var extracted = TryExtractEmbeddedPlatformTools();
+            if (!string.IsNullOrEmpty(extracted) && File.Exists(extracted))
+            {
+                _resolvedAdbPath = extracted;
+                _resolvedToolsDir = Path.GetDirectoryName(extracted);
+                _adbSourceLabel = $"Embedded Bundled ({_resolvedToolsDir})";
+                return _resolvedAdbPath;
+            }
+
+            // 3. Fallback ke PATH sistem Windows
+            var pathAdb = FindAdbInPath();
+            if (!string.IsNullOrEmpty(pathAdb))
+            {
+                _resolvedAdbPath = pathAdb;
+                _resolvedToolsDir = Path.GetDirectoryName(pathAdb);
+                _adbSourceLabel = $"System PATH ({pathAdb})";
+                return _resolvedAdbPath;
+            }
+
+            _resolvedAdbPath = "adb";
+            _resolvedToolsDir = null;
+            _adbSourceLabel = "System PATH (adb tidak ditemukan)";
+            return _resolvedAdbPath;
+        }
+    }
+
+    private static string? TryExtractEmbeddedPlatformTools()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            using var stream = asm.GetManifestResourceStream(EmbeddedPlatformToolsResource);
+            if (stream is null) return null;
+
+            string hashHex;
+            using (var sha = SHA256.Create())
+            {
+                hashHex = Convert.ToHexString(sha.ComputeHash(stream))[..12];
+            }
+            stream.Position = 0;
+
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var targetRoot = Path.Combine(localAppData, "ADB-Terminal", "platform-tools");
+            var adbExe = Path.Combine(targetRoot, "adb.exe");
+            var stampFile = Path.Combine(targetRoot, ".bundle-version");
+
+            if (File.Exists(adbExe) && File.Exists(stampFile))
+            {
+                var currentStamp = File.ReadAllText(stampFile).Trim();
+                if (string.Equals(currentStamp, hashHex, StringComparison.OrdinalIgnoreCase))
+                {
+                    return adbExe;
+                }
+            }
+
+            if (Directory.Exists(targetRoot))
+            {
+                try { Directory.Delete(targetRoot, recursive: true); } catch { }
+            }
+            Directory.CreateDirectory(targetRoot);
+
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+            {
+                foreach (var entry in archive.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;
+
+                    // Dukungan baik isi zip langsung maupun subfolder "platform-tools/..."
+                    var relPath = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                    const string prefix = "platform-tools\\";
+                    if (relPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        relPath = relPath[prefix.Length..];
+                    }
+                    if (string.IsNullOrWhiteSpace(relPath)) continue;
+
+                    var destPath = Path.GetFullPath(Path.Combine(targetRoot, relPath));
+                    if (!destPath.StartsWith(Path.GetFullPath(targetRoot), StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                    entry.ExtractToFile(destPath, overwrite: true);
+                }
+            }
+
+            File.WriteAllText(stampFile, hashHex);
+            return File.Exists(adbExe) ? adbExe : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? FindAdbInPath()
+    {
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathEnv)) return null;
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var candidate = Path.Combine(dir.Trim(), "adb.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch { }
+        }
+        return null;
     }
 
     public async Task<int> RunAdbAsync(
@@ -93,7 +260,7 @@ public sealed class AdbRunner
         }
         catch (Win32Exception)
         {
-            emit(ChatLine.Single("[ADB] 'adb.exe' tidak ditemukan di PATH Windows. Install Android Platform Tools dan tambahkan ke PATH.", ChatColor.Red));
+            emit(ChatLine.Single("[ADB] 'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).", ChatColor.Red));
             return -1;
         }
         finally
@@ -148,7 +315,7 @@ public sealed class AdbRunner
         }
         catch (Win32Exception)
         {
-            stderr.Add("'adb.exe' tidak ditemukan di PATH Windows.");
+            stderr.Add("'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).");
             return (-1, stdout, stderr);
         }
         finally
@@ -162,13 +329,19 @@ public sealed class AdbRunner
         string outputPath,
         CancellationToken externalCt = default)
     {
-        var psi = new ProcessStartInfo("adb")
+        var adbExe = EnsureAdbResolved();
+        var psi = new ProcessStartInfo(adbExe)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true
         };
+        if (!string.IsNullOrEmpty(_resolvedToolsDir))
+        {
+            var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            psi.EnvironmentVariables["PATH"] = $"{_resolvedToolsDir};{curPath}";
+        }
         if (!string.IsNullOrEmpty(targetSerial))
         {
             psi.ArgumentList.Add("-s");
@@ -203,7 +376,7 @@ public sealed class AdbRunner
         }
         catch (Win32Exception)
         {
-            return (false, "'adb.exe' tidak ditemukan di PATH Windows.");
+            return (false, "'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).");
         }
         catch (OperationCanceledException)
         {
@@ -243,9 +416,10 @@ public sealed class AdbRunner
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(IEnumerable<string> args, string? targetSerial)
+    private ProcessStartInfo CreateStartInfo(IEnumerable<string> args, string? targetSerial)
     {
-        var psi = new ProcessStartInfo("adb")
+        var adbExe = EnsureAdbResolved();
+        var psi = new ProcessStartInfo(adbExe)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -254,6 +428,11 @@ public sealed class AdbRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        if (!string.IsNullOrEmpty(_resolvedToolsDir))
+        {
+            var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            psi.EnvironmentVariables["PATH"] = $"{_resolvedToolsDir};{curPath}";
+        }
         if (!string.IsNullOrEmpty(targetSerial))
         {
             psi.ArgumentList.Add("-s");

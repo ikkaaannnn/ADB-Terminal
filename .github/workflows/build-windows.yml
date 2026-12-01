@@ -28,13 +28,25 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Download Android Platform Tools (Windows)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path src/AdbTerminal/Assets | Out-Null
+          $zipPath = "src/AdbTerminal/Assets/platform-tools.zip"
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath "dist/tools-extract" -Force
+          if (-not (Test-Path "dist/tools-extract/platform-tools/adb.exe")) {
+            throw "adb.exe not found inside downloaded platform-tools.zip"
+          }
+          Write-Host "Platform Tools downloaded and verified: $(Get-Item $zipPath | Select-Object -ExpandProperty Length) bytes"
+
       - name: Restore dependencies
         run: dotnet restore src/AdbTerminal/AdbTerminal.csproj
 
       - name: Build Release
         run: dotnet build src/AdbTerminal/AdbTerminal.csproj -c Release --no-restore
 
-      - name: Publish Standalone (Self-Contained win-x64)
+      - name: Publish Standalone (Self-Contained win-x64 + Embedded Platform Tools)
         run: |
           dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
             --self-contained true `
@@ -42,7 +54,7 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -o dist/win-x64-standalone
 
-      - name: Publish Lite (Framework-Dependent win-x64)
+      - name: Publish Lite (Framework-Dependent win-x64 + Embedded Platform Tools)
         run: |
           dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
             --self-contained false `
@@ -56,6 +68,7 @@ jobs:
           foreach ($dir in @('win-x64-standalone', 'win-x64-lite')) {
             Copy-Item README.md "dist/$dir/" -Force
             Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
+            Copy-Item -Recurse "dist/tools-extract/platform-tools" "dist/$dir/platform-tools" -Force
             Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -Force
           }
 

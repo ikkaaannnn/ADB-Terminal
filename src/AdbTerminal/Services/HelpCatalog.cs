@@ -89,8 +89,8 @@ public static class HelpCatalog
         {
             Command = "/dev",
             Category = "Koneksi & Perangkat",
-            Usage = "/dev [list|wifi|pair|connect|disconnect|reload] [arg]",
-            Desc = "Kelola koneksi perangkat ADB (USB/Wi-Fi) dan server ADB.",
+            Usage = "/dev [list|wifi|pair|connect|disconnect|reload|path] [arg]",
+            Desc = "Kelola koneksi perangkat ADB (USB/Wi-Fi), server, dan lokasi adb.exe.",
             Subs = new()
             {
                 new("list", "Tampilkan daftar perangkat tersambung lengkap (adb devices -l)"),
@@ -98,9 +98,10 @@ public static class HelpCatalog
                 new("pair <host:port>", "Pairing Wireless Debugging Android 11+"),
                 new("connect <host:port>", "Hubungkan ADB ke perangkat melalui jaringan"),
                 new("disconnect [host:port]", "Putuskan koneksi ADB Wi-Fi tertentu atau semua"),
-                new("reload", "Restart server ADB (kill-server & start-server)")
+                new("reload", "Restart server ADB (kill-server & start-server)"),
+                new("path", "Tampilkan lokasi adb.exe & versi Platform Tools yang aktif")
             },
-            Examples = new[] { "/dev list", "/dev wifi 192.168.1.10", "/dev pair 192.168.1.10:37123", "/dev reload" }
+            Examples = new[] { "/dev list", "/dev path", "/dev wifi 192.168.1.10", "/dev reload" }
         },
         new()
         {
