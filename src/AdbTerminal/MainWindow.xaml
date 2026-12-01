@@ -58,11 +58,16 @@
                 </Grid>
             </Border>
 
-            <!-- Scrollable Chat Log -->
-            <RichTextBox x:Name="ChatLog" Grid.Row="1" IsReadOnly="True" IsDocumentEnabled="True"
-                         Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                         FontFamily="Consolas" FontSize="13" Padding="10,8"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+            <!-- Scrollable Chat Log (bottom-up seperti Minecraft) -->
+            <ScrollViewer x:Name="ChatScroll" Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
+                             VerticalAlignment="Bottom"
+                             Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
+                             FontFamily="Consolas" FontSize="13" Padding="10,8"
+                             VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                             PreviewMouseWheel="ChatLog_PreviewMouseWheel"/>
+            </ScrollViewer>
 
             <!-- Floating Brigadier Suggestion Box -->
             <Border x:Name="SuggestBox" Grid.Row="2" Visibility="Collapsed" Background="#F5080808"

@@ -154,7 +154,7 @@ public partial class MainWindow : Window
         {
             ChatLog.Document.Blocks.Remove(ChatLog.Document.Blocks.FirstBlock);
         }
-        ChatLog.ScrollToEnd();
+        ChatScroll.ScrollToEnd();
     }
 
     private void SetInputProgrammatically(string text, int caretIndex)
@@ -381,6 +381,12 @@ public partial class MainWindow : Window
         {
             _isExecuting = false;
         }
+    }
+
+    private void ChatLog_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ChatScroll.ScrollToVerticalOffset(ChatScroll.VerticalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

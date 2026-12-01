@@ -1649,11 +1649,15 @@ function script:New-McChatGuiWindow {
                 </Grid>
             </Border>
 
-            <!-- Chat Log -->
-            <RichTextBox x:Name="ChatLog" Grid.Row="1" IsReadOnly="True" IsDocumentEnabled="True"
-                         Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                         FontFamily="Consolas" FontSize="13" Padding="10,8"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+            <!-- Chat Log (bottom-up seperti Minecraft) -->
+            <ScrollViewer x:Name="ChatScroll" Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
+                             VerticalAlignment="Bottom"
+                             Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
+                             FontFamily="Consolas" FontSize="13" Padding="10,8"
+                             VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"/>
+            </ScrollViewer>
 
             <!-- Floating Brigadier Suggestion Box -->
             <Border x:Name="SuggestBox" Grid.Row="2" Visibility="Collapsed" Background="#F2080808"
@@ -1714,11 +1718,18 @@ function script:New-McChatGuiWindow {
     $pinBtn      = $window.FindName('PinBtn')
     $clearBtn    = $window.FindName('ClearBtn')
     $closeBtn    = $window.FindName('CloseBtn')
+    $chatScroll  = $window.FindName('ChatScroll')
     $chatLog     = $window.FindName('ChatLog')
     $suggestBox  = $window.FindName('SuggestBox')
     $suggestList = $window.FindName('SuggestList')
     $ghostText   = $window.FindName('GhostText')
     $chatInput   = $window.FindName('ChatInput')
+
+    $chatLog.Add_PreviewMouseWheel({
+        param($s, $e)
+        $chatScroll.ScrollToVerticalOffset($chatScroll.VerticalOffset - $e.Delta)
+        $e.Handled = $true
+    })
 
     $colorMap = @{
         Green = '#55FF55'; DarkGreen = '#00AA00'; Yellow = '#FFFF55'
@@ -1741,7 +1752,7 @@ function script:New-McChatGuiWindow {
             }
             $chatLog.Document.Blocks.Add($para)
         }
-        $chatLog.ScrollToEnd()
+        $chatScroll.ScrollToEnd()
     }
 
     $chatLog.Document.Blocks.Clear()
