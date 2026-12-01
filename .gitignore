@@ -1,0 +1,23 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+out/
+dist/
+publish/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Artifacts & OS
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store

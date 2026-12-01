@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ADB-Terminal</AssemblyName>
+    <RootNamespace>AdbTerminal</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>ADB-Terminal (Minecraft Chatbox Edition)</Product>
+    <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka chatbox ala Minecraft.</Description>
+  </PropertyGroup>
+</Project>
