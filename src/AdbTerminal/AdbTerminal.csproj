@@ -12,6 +12,11 @@
     <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka chatbox ala Minecraft beserta Android Platform Tools bawaan.</Description>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Assets\platform-tools.zip"
                       LogicalName="AdbTerminal.Assets.platform-tools.zip"

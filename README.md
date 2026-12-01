@@ -1,13 +1,13 @@
 # ADB-Terminal (Minecraft Chatbox Edition)
 
-Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Brigadier)** untuk menjalankan perintah **ADB, TWRP, dan ADB Sideload** secara interaktif, sudah **termasuk Android Platform Tools (`adb.exe` & `fastboot.exe`) bawaan** di dalam aplikasi.
+Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Brigadier)** untuk menjalankan perintah **ADB, TWRP, dan ADB Sideload** secara interaktif, sudah **termasuk Android Platform Tools (`adb.exe` & DLL pendukung) bawaan** dengan ukuran build yang ringkas.
 
 ## Fitur Utama
-- **Android Platform Tools Terintegrasi**: tidak perlu install `adb` secara terpisah. `ADB-Terminal.exe` sudah membawa `platform-tools` di dalam paketnya (menggunakan folder `platform-tools/` di samping aplikasi jika ada, atau mengekstrak otomatis dari resource tertanam ke `%LOCALAPPDATA%\ADB-Terminal\platform-tools`, dengan fallback ke `PATH`). Cek lokasi aktif lewat `/dev path`.
+- **Android Platform Tools Terintegrasi & Ringkas**: `ADB-Terminal.exe` hanya menyematkan komponen inti ADB (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`) tanpa tool tambahan yang tidak terpakai, lalu mengekstraknya otomatis satu kali ke `%LOCALAPPDATA%\ADB-Terminal\platform-tools`. Cek lokasi aktif lewat `/dev path`.
 - **Kontrol `Tab` Identik dengan Minecraft (Brigadier)**:
   - Mengetik `/` langsung memunculkan daftar saran & *ghost hint* sesuai item yang dipilih.
-  - Menekan `Tab` melengkapi saran tanpa langsung melompat jika ada banyak kandidat — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau ketik `Spasi` untuk lanjut ke argumen berikutnya.
-  - Jika hanya ada 1 saran yang cocok, `Tab` otomatis melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
+  - Menekan `Tab` melengkapi saran tanpa spasi akhir jika kandidat lebih dari satu — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau tekan `Spasi` untuk lanjut ke argumen berikutnya.
+  - Jika hanya ada 1 saran cocok, `Tab` melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
 - **Antarmuka Chatbox HUD ala Minecraft**: jendela semi-transparan, `PIN: ON/OFF`, tombol `STOP` saat proses aktif, dan indikator `DEVICES: N`.
 - **22 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`.
 - **PowerShell Script Bonus**: versi skrip PowerShell tersedia di `scripts/adb-minecraft-commands.ps1`.
@@ -16,9 +16,10 @@ Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Bri
 Setiap push ke branch `main` atau tag `v*` otomatis mem-build aplikasi di GitHub Actions (`windows-latest`):
 1. Buka tab **Actions** pada repository GitHub ini.
 2. Pilih run **Build Windows EXE** terbaru yang berstatus hijau.
-3. Unduh salah satu artifact:
-   - **`ADB-Terminal-EXE`** (`ADB-Terminal.exe`) atau **`ADB-Terminal-win-x64-standalone.zip`** — langsung jalan tanpa perlu install .NET 8 Runtime maupun ADB terpisah.
-   - **`ADB-Terminal-win-x64-lite.zip`** — ukuran lebih kecil (membutuhkan .NET 8 Desktop Runtime, sudah termasuk `platform-tools`).
+3. Pilih artifact sesuai kebutuhan ukuran:
+   - **`ADB-Terminal-Lite-EXE`** *(paling kecil, ~3–4 MB)* — file tunggal `ADB-Terminal.exe` sudah termasuk ADB bawaan (membutuhkan [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), umumnya sudah ada di Windows yang pernah dipakai developer).
+   - **`ADB-Terminal-Standalone-EXE`** *(terkompresi, *self-contained*)* — langsung jalan di Windows mana pun tanpa perlu install .NET 8 Runtime maupun ADB.
+   - **`ADB-Terminal-Windows`** — berisi `ADB-Terminal-win-x64-lite.zip` dan `ADB-Terminal-win-x64-standalone.zip` beserta `README.md` & `scripts/adb-minecraft-commands.ps1`.
 
 > Untuk membuat **GitHub Release** otomatis, buat dan push tag versi:
 > ```bash

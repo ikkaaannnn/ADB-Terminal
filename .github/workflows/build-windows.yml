@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build ADB-Terminal (Windows x64)
+    name: Build ADB-Terminal (Compact Windows x64)
     runs-on: windows-latest
 
     steps:
@@ -28,17 +28,30 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Download Android Platform Tools (Windows)
+      - name: Download & Slim Android Platform Tools (Windows)
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path src/AdbTerminal/Assets | Out-Null
-          $zipPath = "src/AdbTerminal/Assets/platform-tools.zip"
-          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $zipPath
-          Expand-Archive -Path $zipPath -DestinationPath "dist/tools-extract" -Force
-          if (-not (Test-Path "dist/tools-extract/platform-tools/adb.exe")) {
-            throw "adb.exe not found inside downloaded platform-tools.zip"
+          New-Item -ItemType Directory -Force -Path src/AdbTerminal/Assets, dist/tools-extract, dist/tools-slim | Out-Null
+          $rawZip = "dist/platform-tools-raw.zip"
+          $slimZip = "src/AdbTerminal/Assets/platform-tools.zip"
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $rawZip
+          Expand-Archive -Path $rawZip -DestinationPath "dist/tools-extract" -Force
+
+          $needed = @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll', 'NOTICE.txt')
+          foreach ($file in $needed) {
+            $src = "dist/tools-extract/platform-tools/$file"
+            if (Test-Path $src) {
+              Copy-Item $src "dist/tools-slim/$file" -Force
+            }
           }
-          Write-Host "Platform Tools downloaded and verified: $(Get-Item $zipPath | Select-Object -ExpandProperty Length) bytes"
+          if (-not (Test-Path "dist/tools-slim/adb.exe")) {
+            throw "adb.exe not found in downloaded platform-tools"
+          }
+
+          Compress-Archive -Path "dist/tools-slim/*" -DestinationPath $slimZip -CompressionLevel Optimal -Force
+          $rawMb = [math]::Round((Get-Item $rawZip).Length / 1MB, 2)
+          $slimMb = [math]::Round((Get-Item $slimZip).Length / 1MB, 2)
+          Write-Host "Platform Tools slimmed: ${rawMb} MB -> ${slimMb} MB"
 
       - name: Restore dependencies
         run: dotnet restore src/AdbTerminal/AdbTerminal.csproj
@@ -46,46 +59,67 @@ jobs:
       - name: Build Release
         run: dotnet build src/AdbTerminal/AdbTerminal.csproj -c Release --no-restore
 
-      - name: Publish Standalone (Self-Contained win-x64 + Embedded Platform Tools)
-        run: |
-          dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -o dist/win-x64-standalone
-
-      - name: Publish Lite (Framework-Dependent win-x64 + Embedded Platform Tools)
+      - name: Publish Lite Compact EXE (Framework-Dependent win-x64)
         run: |
           dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
             --self-contained false `
             -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
             -o dist/win-x64-lite
 
-      - name: Package ZIP archives
+      - name: Publish Standalone Compressed EXE (Self-Contained win-x64)
+        run: |
+          dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -o dist/win-x64-standalone
+
+      - name: Package ZIP archives & Report Sizes
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/packages | Out-Null
-          foreach ($dir in @('win-x64-standalone', 'win-x64-lite')) {
+          foreach ($dir in @('win-x64-lite', 'win-x64-standalone')) {
             Copy-Item README.md "dist/$dir/" -Force
             Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
-            Copy-Item -Recurse "dist/tools-extract/platform-tools" "dist/$dir/platform-tools" -Force
-            Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -Force
+            Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -CompressionLevel Optimal -Force
           }
 
-      - name: Upload ZIP Artifacts
+          $liteExeMb = [math]::Round((Get-Item "dist/win-x64-lite/ADB-Terminal.exe").Length / 1MB, 2)
+          $stdExeMb  = [math]::Round((Get-Item "dist/win-x64-standalone/ADB-Terminal.exe").Length / 1MB, 2)
+          $liteZipMb = [math]::Round((Get-Item "dist/packages/ADB-Terminal-win-x64-lite.zip").Length / 1MB, 2)
+          $stdZipMb  = [math]::Round((Get-Item "dist/packages/ADB-Terminal-win-x64-standalone.zip").Length / 1MB, 2)
+          Write-Host "Lite EXE       : ${liteExeMb} MB"
+          Write-Host "Lite ZIP       : ${liteZipMb} MB"
+          Write-Host "Standalone EXE : ${stdExeMb} MB"
+          Write-Host "Standalone ZIP : ${stdZipMb} MB"
+
+      - name: Upload Lite EXE Artifact (Smallest, ~3 MB)
         uses: actions/upload-artifact@v4
         with:
-          name: ADB-Terminal-Windows
-          path: |
-            dist/packages/ADB-Terminal-win-x64-standalone.zip
-            dist/packages/ADB-Terminal-win-x64-lite.zip
+          name: ADB-Terminal-Lite-EXE
+          path: dist/win-x64-lite/ADB-Terminal.exe
           retention-days: 30
 
       - name: Upload Standalone EXE Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ADB-Terminal-EXE
+          name: ADB-Terminal-Standalone-EXE
           path: dist/win-x64-standalone/ADB-Terminal.exe
+          retention-days: 30
+
+      - name: Upload ZIP Packages Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADB-Terminal-Windows
+          path: |
+            dist/packages/ADB-Terminal-win-x64-lite.zip
+            dist/packages/ADB-Terminal-win-x64-standalone.zip
           retention-days: 30
 
       - name: Create GitHub Release (on tag push)
@@ -93,7 +127,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/packages/ADB-Terminal-win-x64-standalone.zip
             dist/packages/ADB-Terminal-win-x64-lite.zip
+            dist/packages/ADB-Terminal-win-x64-standalone.zip
+            dist/win-x64-lite/ADB-Terminal.exe
             dist/win-x64-standalone/ADB-Terminal.exe
           generate_release_notes: true
