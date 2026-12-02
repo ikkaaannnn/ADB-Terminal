@@ -64,10 +64,23 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             ChatInput.Focus();
-            var sourceLabel = await Task.Run(() => _adb.AdbSourceLabel);
+            var (sourceLabel, toolsStatus) = await Task.Run(() =>
+            {
+                var adbSrc = _adb.AdbSourceLabel;
+                AdbRunner.EnsureToolsExtracted();
+                var ed = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
+                var (_, at) = AdbRunner.ResolveApktool();
+                var jarInfo = (ed is not null && at is not null)
+                    ? $"APKEditor + Apktool ({Path.GetDirectoryName(ed)})"
+                    : $"APKEditor: {(ed is not null ? "OK" : "-")}, Apktool: {(at is not null ? "OK" : "-")}";
+                return (adbSrc, jarInfo);
+            });
             AppendLine(ChatLine.Of(
                 new ChatSegment("[ADB] ", ChatColor.Green),
                 new ChatSegment($"Platform Tools: {sourceLabel}", ChatColor.DarkCyan)));
+            AppendLine(ChatLine.Of(
+                new ChatSegment("[ADB] ", ChatColor.Green),
+                new ChatSegment($"APK Tools: {toolsStatus}", ChatColor.DarkCyan)));
             await RefreshDeviceCountAsync();
             _deviceTimer.Start();
         };

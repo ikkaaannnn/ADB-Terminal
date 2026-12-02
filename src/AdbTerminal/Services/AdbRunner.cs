@@ -13,6 +13,9 @@ namespace AdbTerminal.Services;
 public sealed class AdbRunner
 {
     private const string EmbeddedPlatformToolsResource = "AdbTerminal.Assets.platform-tools.zip";
+    private const string EmbeddedToolsResource = "AdbTerminal.Assets.tools.zip";
+    private static readonly object ToolsExtractSync = new();
+    private static bool _toolsExtracted;
 
     private readonly object _sync = new();
     private readonly object _resolveSync = new();
@@ -124,10 +127,28 @@ public sealed class AdbRunner
 
     private static string? TryExtractEmbeddedPlatformTools()
     {
+        var dir = TryExtractEmbeddedBundle(EmbeddedPlatformToolsResource, "platform-tools", "adb.exe");
+        if (string.IsNullOrEmpty(dir)) return null;
+        var adb = Path.Combine(dir, "adb.exe");
+        return File.Exists(adb) ? adb : null;
+    }
+
+    public static void EnsureToolsExtracted()
+    {
+        lock (ToolsExtractSync)
+        {
+            if (_toolsExtracted) return;
+            _toolsExtracted = true;
+            TryExtractEmbeddedBundle(EmbeddedToolsResource, "tools", "APKEditor.jar");
+        }
+    }
+
+    private static string? TryExtractEmbeddedBundle(string resourceName, string folderName, string probeFile)
+    {
         try
         {
             var asm = Assembly.GetExecutingAssembly();
-            using var stream = asm.GetManifestResourceStream(EmbeddedPlatformToolsResource);
+            using var stream = asm.GetManifestResourceStream(resourceName);
             if (stream is null) return null;
 
             string hashHex;
@@ -138,19 +159,19 @@ public sealed class AdbRunner
 
             var candidates = new[]
             {
-                Path.Combine(AppContext.BaseDirectory, "platform-tools"),
+                Path.Combine(AppContext.BaseDirectory, folderName),
                 Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "ADB-Terminal",
-                    "platform-tools")
+                    folderName)
             };
 
             foreach (var targetRoot in candidates)
             {
-                var extracted = TryExtractZipToFolder(stream, targetRoot, hashHex);
-                if (!string.IsNullOrEmpty(extracted))
+                var extractedDir = TryExtractZipToFolder(stream, targetRoot, hashHex, folderName, probeFile);
+                if (!string.IsNullOrEmpty(extractedDir))
                 {
-                    return extracted;
+                    return extractedDir;
                 }
             }
             return null;
@@ -161,41 +182,41 @@ public sealed class AdbRunner
         }
     }
 
-    private static string? TryExtractZipToFolder(Stream zipStream, string targetRoot, string hashHex)
+    private static string? TryExtractZipToFolder(
+        Stream zipStream,
+        string targetRoot,
+        string hashHex,
+        string folderName,
+        string probeFile)
     {
         try
         {
-            var adbExe = Path.Combine(targetRoot, "adb.exe");
+            var probePath = Path.Combine(targetRoot, probeFile);
             var stampFile = Path.Combine(targetRoot, ".bundle-version");
 
-            if (File.Exists(adbExe) && File.Exists(stampFile))
+            if (File.Exists(probePath) && File.Exists(stampFile))
             {
                 var currentStamp = File.ReadAllText(stampFile).Trim();
                 if (string.Equals(currentStamp, hashHex, StringComparison.OrdinalIgnoreCase))
                 {
-                    return adbExe;
+                    return targetRoot;
                 }
             }
 
-            if (Directory.Exists(targetRoot))
-            {
-                try { Directory.Delete(targetRoot, recursive: true); } catch { }
-            }
             Directory.CreateDirectory(targetRoot);
 
             zipStream.Position = 0;
+            var folderPrefix = folderName + Path.DirectorySeparatorChar;
             using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true))
             {
                 foreach (var entry in archive.Entries)
                 {
                     if (string.IsNullOrEmpty(entry.Name)) continue;
 
-                    // Dukungan baik isi zip langsung maupun subfolder "platform-tools/..."
                     var relPath = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                    const string prefix = "platform-tools\\";
-                    if (relPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    if (relPath.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
                     {
-                        relPath = relPath[prefix.Length..];
+                        relPath = relPath[folderPrefix.Length..];
                     }
                     if (string.IsNullOrWhiteSpace(relPath)) continue;
 
@@ -211,7 +232,7 @@ public sealed class AdbRunner
             }
 
             File.WriteAllText(stampFile, hashHex);
-            return File.Exists(adbExe) ? adbExe : null;
+            return File.Exists(probePath) ? targetRoot : null;
         }
         catch
         {
@@ -250,6 +271,8 @@ public sealed class AdbRunner
 
     public static string? ResolveJarTool(string envVarName, params string[] patterns)
     {
+        EnsureToolsExtracted();
+
         var envPath = Environment.GetEnvironmentVariable(envVarName);
         if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath.Trim('"')))
         {

@@ -15,9 +15,11 @@ publish/
 x64/
 x86/
 
-# Downloaded Android Platform Tools (fetched during build)
+# Downloaded Android Platform Tools & APK JAR Tools (fetched during build)
 src/AdbTerminal/Assets/platform-tools.zip
+src/AdbTerminal/Assets/tools.zip
 platform-tools/
+tools/
 
 # Artifacts & OS
 *.log

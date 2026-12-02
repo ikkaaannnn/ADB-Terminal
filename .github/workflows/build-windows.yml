@@ -53,6 +53,30 @@ jobs:
           $slimMb = [math]::Round((Get-Item $slimZip).Length / 1MB, 2)
           Write-Host "Platform Tools slimmed: ${rawMb} MB -> ${slimMb} MB"
 
+      - name: Download APKEditor.jar & Apktool.jar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path src/AdbTerminal/Assets, dist/tools-jars | Out-Null
+          $headers = @{ 'User-Agent' = 'ADB-Terminal-Build' }
+          if ($env:GH_TOKEN) { $headers['Authorization'] = "Bearer $($env:GH_TOKEN)" }
+
+          $apkEdRel = Invoke-RestMethod -Uri 'https://api.github.com/repos/REAndroid/APKEditor/releases/latest' -Headers $headers
+          $apkEdAsset = $apkEdRel.assets | Where-Object { $_.name -like '*.jar' } | Select-Object -First 1
+          if (-not $apkEdAsset) { throw 'APKEditor JAR asset not found' }
+          Invoke-WebRequest -Uri $apkEdAsset.browser_download_url -OutFile 'dist/tools-jars/APKEditor.jar' -Headers $headers
+
+          $apkToolRel = Invoke-RestMethod -Uri 'https://api.github.com/repos/iBotPeaches/Apktool/releases/latest' -Headers $headers
+          $apkToolAsset = $apkToolRel.assets | Where-Object { $_.name -like '*.jar' } | Select-Object -First 1
+          if (-not $apkToolAsset) { throw 'Apktool JAR asset not found' }
+          Invoke-WebRequest -Uri $apkToolAsset.browser_download_url -OutFile 'dist/tools-jars/apktool.jar' -Headers $headers
+
+          $toolsZip = 'src/AdbTerminal/Assets/tools.zip'
+          Compress-Archive -Path 'dist/tools-jars/*' -DestinationPath $toolsZip -CompressionLevel Optimal -Force
+          $toolsMb = [math]::Round((Get-Item $toolsZip).Length / 1MB, 2)
+          Write-Host "Bundled JARs: $($apkEdAsset.name) + $($apkToolAsset.name) -> tools.zip (${toolsMb} MB)"
+
       - name: Restore dependencies
         run: dotnet restore src/AdbTerminal/AdbTerminal.csproj
 
@@ -87,6 +111,7 @@ jobs:
             Copy-Item README.md "dist/$dir/" -Force
             Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
             Copy-Item -Recurse "dist/tools-slim" "dist/$dir/platform-tools" -Force
+            Copy-Item -Recurse "dist/tools-jars" "dist/$dir/tools" -Force
             Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -CompressionLevel Optimal -Force
           }
 

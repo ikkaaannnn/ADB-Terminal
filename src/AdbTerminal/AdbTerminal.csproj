@@ -25,5 +25,8 @@
     <EmbeddedResource Include="Assets\platform-tools.zip"
                       LogicalName="AdbTerminal.Assets.platform-tools.zip"
                       Condition="Exists('Assets\platform-tools.zip')" />
+    <EmbeddedResource Include="Assets\tools.zip"
+                      LogicalName="AdbTerminal.Assets.tools.zip"
+                      Condition="Exists('Assets\tools.zip')" />
   </ItemGroup>
 </Project>
