@@ -325,21 +325,11 @@ public partial class MainWindow : Window
 
         if (_isCycling)
         {
-            var buf = ChatInput.Text;
-            var safeStart = Math.Clamp(_cycleStart, 0, buf.Length);
-            var safeEnd = Math.Clamp(_cycleEnd, safeStart, buf.Length);
-            var after = buf[safeEnd..];
-            var isFolder = item.Insert.EndsWith('\\') || item.Insert.EndsWith('/');
-            var space = string.IsNullOrEmpty(after)
-                        && !isFolder
-                        && !item.Insert.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
-                        && !item.Insert.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                ? " "
-                : string.Empty;
-            var newText = string.Concat(buf[..safeStart], item.Insert, space, after);
+            var tokLen = Math.Max(0, _cycleEnd - _cycleStart);
+            var newText = SuggestionEngine.ApplySuggestion(ChatInput.Text, _cycleStart, tokLen, item.Insert);
             ResetCycling();
             ChatInput.Text = newText;
-            ChatInput.CaretIndex = safeStart + item.Insert.Length + space.Length;
+            ChatInput.CaretIndex = newText.Length;
             ChatInput.Focus();
             return;
         }

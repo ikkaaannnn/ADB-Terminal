@@ -219,7 +219,7 @@ public sealed class AdbRunner
         }
     }
 
-    private static string? FindAdbInPath()
+    private static string? FindExecutableInPath(string exeName)
     {
         var pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(pathEnv)) return null;
@@ -227,12 +227,94 @@ public sealed class AdbRunner
         {
             try
             {
-                var candidate = Path.Combine(dir.Trim(), "adb.exe");
+                var candidate = Path.Combine(dir.Trim().Trim('"'), exeName);
                 if (File.Exists(candidate)) return candidate;
             }
             catch { }
         }
         return null;
+    }
+
+    private static string? FindAdbInPath() => FindExecutableInPath("adb.exe");
+
+    public static string? ResolveJavaExecutable()
+    {
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            var candidate = Path.Combine(javaHome.Trim().Trim('"'), "bin", "java.exe");
+            if (File.Exists(candidate)) return candidate;
+        }
+        return FindExecutableInPath("java.exe");
+    }
+
+    public static string? ResolveJarTool(string envVarName, params string[] patterns)
+    {
+        var envPath = Environment.GetEnvironmentVariable(envVarName);
+        if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath.Trim('"')))
+        {
+            return Path.GetFullPath(envPath.Trim('"'));
+        }
+
+        var localTools = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ADB-Terminal",
+            "tools");
+
+        var dirs = new[]
+        {
+            Environment.CurrentDirectory,
+            AppContext.BaseDirectory,
+            Path.Combine(AppContext.BaseDirectory, "tools"),
+            localTools
+        };
+
+        foreach (var dir in dirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
+            foreach (var pat in patterns)
+            {
+                try
+                {
+                    var match = Directory.EnumerateFiles(dir, pat, SearchOption.TopDirectoryOnly)
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+                    if (!string.IsNullOrEmpty(match)) return match;
+                }
+                catch { }
+            }
+        }
+        return null;
+    }
+
+    public static (string? Kind, string? Path) ResolveApktool()
+    {
+        var jar = ResolveJarTool("APKTOOL_JAR", "apktool.jar", "apktool_*.jar", "apktool*.jar");
+        if (!string.IsNullOrEmpty(jar)) return ("jar", jar);
+
+        var dirs = new[]
+        {
+            Environment.CurrentDirectory,
+            AppContext.BaseDirectory,
+            Path.Combine(AppContext.BaseDirectory, "tools")
+        };
+        foreach (var dir in dirs)
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
+            foreach (var name in new[] { "apktool.exe", "apktool.bat" })
+            {
+                var p = Path.Combine(dir, name);
+                if (File.Exists(p)) return (name.EndsWith(".bat") ? "bat" : "exe", p);
+            }
+        }
+
+        var pathExe = FindExecutableInPath("apktool.exe");
+        if (!string.IsNullOrEmpty(pathExe)) return ("exe", pathExe);
+
+        var pathBat = FindExecutableInPath("apktool.bat") ?? FindExecutableInPath("apktool.cmd");
+        if (!string.IsNullOrEmpty(pathBat)) return ("bat", pathBat);
+
+        return (null, null);
     }
 
     public async Task<int> RunAdbAsync(
@@ -242,6 +324,43 @@ public sealed class AdbRunner
         CancellationToken externalCt = default)
     {
         var psi = CreateStartInfo(args, targetSerial);
+        return await RunStreamingProcessAsync(
+            psi,
+            "[ADB] 'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).",
+            emit,
+            externalCt).ConfigureAwait(false);
+    }
+
+    public async Task<int> RunExecutableAsync(
+        string executable,
+        IEnumerable<string> args,
+        string notFoundMessage,
+        Action<ChatLine> emit,
+        CancellationToken externalCt = default)
+    {
+        var psi = new ProcessStartInfo(executable)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Environment.CurrentDirectory,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+        return await RunStreamingProcessAsync(psi, notFoundMessage, emit, externalCt).ConfigureAwait(false);
+    }
+
+    private async Task<int> RunStreamingProcessAsync(
+        ProcessStartInfo psi,
+        string notFoundMessage,
+        Action<ChatLine> emit,
+        CancellationToken externalCt)
+    {
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         using var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
@@ -257,7 +376,7 @@ public sealed class AdbRunner
         proc.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) stderrDone.TrySetResult(true);
-            else emit(ChatLine.Single(e.Data, ChatColor.Red));
+            else emit(ChatLine.Single(e.Data, ChatColor.Yellow));
         };
 
         SetActive(linkedCts, proc);
@@ -265,7 +384,7 @@ public sealed class AdbRunner
         {
             if (!proc.Start())
             {
-                emit(ChatLine.Single("[ADB] Gagal memulai proses adb.", ChatColor.Red));
+                emit(ChatLine.Single("[ADB] Gagal memulai proses.", ChatColor.Red));
                 return -1;
             }
 
@@ -287,7 +406,7 @@ public sealed class AdbRunner
         }
         catch (Win32Exception)
         {
-            emit(ChatLine.Single("[ADB] 'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).", ChatColor.Red));
+            emit(ChatLine.Single(notFoundMessage, ChatColor.Red));
             return -1;
         }
         finally

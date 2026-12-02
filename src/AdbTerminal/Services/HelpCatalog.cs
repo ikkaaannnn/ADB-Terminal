@@ -25,7 +25,7 @@ public static class HelpCatalog
             Subs = new()
             {
                 new("all", "Tampilkan semua perintah dikelompokkan per kategori (default)"),
-                new("<1-4>", "Tampilkan daftar perintah per halaman ala Minecraft"),
+                new("<1-5>", "Tampilkan daftar perintah per halaman ala Minecraft"),
                 new("<command>", "Tampilkan detail sintaks, semua subcommand, dan contoh pemakaian"),
                 new("<kata_kunci>", "Cari perintah atau subcommand berdasarkan kata kunci")
             },
@@ -343,6 +343,55 @@ public static class HelpCatalog
                 new("raw <args...>", "Kirim argumen mentah langsung ke perintah twrp")
             },
             Examples = new[] { "/twrp sideload", "/twrp wipe both", "/twrp install /sdcard/rom.zip", "/twrp backup pre_flash" }
+        },
+        new()
+        {
+            Command = "/apkeditor",
+            Category = "APK & Modding",
+            Usage = "/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]",
+            Desc = "Decompile, build, merge split APK/XAPK/APKM, protect, & refactor lewat APKEditor.jar.",
+            Subs = new()
+            {
+                new("d <apk> [-o <dir>]", "Decompile APK ke folder source/XML"),
+                new("b <dir> [-o <apk>]", "Build kembali folder project menjadi APK"),
+                new("m <dir|xapk|apkm> [-o <apk>]", "Merge split APK / XAPK / APKM / APKS menjadi single APK"),
+                new("p <apk> [-o <apk>]", "Protect / obfuscate file APK"),
+                new("x <apk> [-o <apk>]", "Refactor resource & nama pada APK"),
+                new("info <apk>", "Tampilkan informasi detail APK"),
+                new("raw <args...>", "Kirim argumen mentah langsung ke APKEditor.jar"),
+                new("path", "Cek lokasi APKEditor.jar dan java.exe yang aktif")
+            },
+            Examples = new[]
+            {
+                "/apkeditor d app.apk -o out_src",
+                "/apkeditor b out_src -o modded.apk",
+                "/apkeditor m \"My Splits\\app.xapk\" -o merged.apk",
+                "/apkeditor path"
+            }
+        },
+        new()
+        {
+            Command = "/apktool",
+            Category = "APK & Modding",
+            Usage = "/apktool <d|b|if|empty-framework-dir|version|raw|path> [args...]",
+            Desc = "Decode, rebuild, dan kelola framework APK menggunakan Apktool.",
+            Subs = new()
+            {
+                new("d <apk> [-o <dir>] [-f]", "Decode / decompile APK ke folder smali & res"),
+                new("b <dir> [-o <apk>]", "Build / recompile folder project kembali menjadi APK"),
+                new("if <framework.apk>", "Install framework-res.apk ke cache Apktool"),
+                new("empty-framework-dir", "Hapus cache framework Apktool"),
+                new("version", "Tampilkan versi Apktool"),
+                new("raw <args...>", "Kirim argumen mentah langsung ke Apktool"),
+                new("path", "Cek lokasi apktool.jar / apktool dan java.exe yang aktif")
+            },
+            Examples = new[]
+            {
+                "/apktool d app.apk -f -o app_src",
+                "/apktool b app_src -o rebuilt.apk",
+                "/apktool if framework-res.apk",
+                "/apktool path"
+            }
         }
     };
 

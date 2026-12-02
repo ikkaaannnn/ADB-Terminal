@@ -325,6 +325,39 @@ $script:McHelpData = [ordered]@{
         }
         Examples = @('/twrp sideload', '/twrp wipe both', '/twrp install /sdcard/rom.zip', '/twrp backup pre_flash')
     }
+    '/apkeditor' = @{
+        Category = 'APK & Modding'
+        Usage    = '/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]'
+        Desc     = 'Decompile, build, merge split APK/XAPK/APKM, protect, & refactor lewat APKEditor.jar.'
+        Aliases  = @()
+        Subs     = [ordered]@{
+            'd <apk> [-o <dir>]'          = 'Decompile APK ke folder source/XML'
+            'b <dir> [-o <apk>]'          = 'Build kembali folder project menjadi APK'
+            'm <dir|xapk|apkm> [-o <apk>]'= 'Merge split APK / XAPK / APKM / APKS menjadi single APK'
+            'p <apk> [-o <apk>]'          = 'Protect / obfuscate file APK'
+            'x <apk> [-o <apk>]'          = 'Refactor resource & nama pada APK'
+            'info <apk>'                  = 'Tampilkan informasi detail APK'
+            'raw <args...>'               = 'Kirim argumen mentah langsung ke APKEditor.jar'
+            'path'                        = 'Cek lokasi APKEditor.jar dan java.exe yang aktif'
+        }
+        Examples = @('/apkeditor d app.apk -o out_src', '/apkeditor b out_src -o modded.apk', '/apkeditor m app.xapk -o merged.apk', '/apkeditor path')
+    }
+    '/apktool' = @{
+        Category = 'APK & Modding'
+        Usage    = '/apktool <d|b|if|empty-framework-dir|version|raw|path> [args...]'
+        Desc     = 'Decode, rebuild, dan kelola framework APK menggunakan Apktool.'
+        Aliases  = @()
+        Subs     = [ordered]@{
+            'd <apk> [-o <dir>] [-f]' = 'Decode / decompile APK ke folder smali & res'
+            'b <dir> [-o <apk>]'      = 'Build / recompile folder project kembali menjadi APK'
+            'if <framework.apk>'      = 'Install framework-res.apk ke cache Apktool'
+            'empty-framework-dir'     = 'Hapus cache framework Apktool'
+            'version'                 = 'Tampilkan versi Apktool'
+            'raw <args...>'           = 'Kirim argumen mentah langsung ke Apktool'
+            'path'                    = 'Cek lokasi apktool.jar / apktool dan java.exe yang aktif'
+        }
+        Examples = @('/apktool d app.apk -f -o app_src', '/apktool b app_src -o rebuilt.apk', '/apktool if framework-res.apk', '/apktool path')
+    }
 }
 
 # --- 1. /help & /execute ---
@@ -1016,6 +1049,147 @@ function /twrp {
     }
 }
 
+# --- 9b. APK Modding Tools (/apkeditor, /apktool) ---
+function script:Resolve-McJavaExe {
+    if ($env:JAVA_HOME) {
+        $cand = Join-Path $env:JAVA_HOME 'bin\java.exe'
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
+    }
+    $cmd = Get-Command 'java.exe' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function script:Resolve-McJarTool {
+    param([string]$EnvVar, [string[]]$Patterns)
+    $envVal = [Environment]::GetEnvironmentVariable($EnvVar)
+    if ($envVal) {
+        $clean = $envVal.Trim('"')
+        if (Test-Path -LiteralPath $clean -PathType Leaf) { return $clean }
+    }
+    $dirs = @(
+        (Get-Location).Path,
+        $PSScriptRoot,
+        (Join-Path $PSScriptRoot 'tools'),
+        (Join-Path $env:LOCALAPPDATA 'ADB-Terminal\tools')
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
+    foreach ($d in $dirs) {
+        foreach ($pat in $Patterns) {
+            $hit = Get-ChildItem -LiteralPath $d -Filter $pat -File -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
+            if ($hit) { return $hit.FullName }
+        }
+    }
+    return $null
+}
+
+function script:Resolve-McApktool {
+    $jar = Resolve-McJarTool 'APKTOOL_JAR' @('apktool.jar', 'apktool_*.jar', 'apktool*.jar')
+    if ($jar) { return [pscustomobject]@{ Kind = 'jar'; Path = $jar } }
+    foreach ($name in @('apktool.exe', 'apktool.bat', 'apktool.cmd')) {
+        $local = Join-Path (Get-Location).Path $name
+        if (Test-Path -LiteralPath $local -PathType Leaf) {
+            return [pscustomobject]@{ Kind = $(if ($name -like '*.exe') { 'exe' } else { 'bat' }); Path = $local }
+        }
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue
+        if ($cmd) {
+            return [pscustomobject]@{ Kind = $(if ($name -like '*.exe') { 'exe' } else { 'bat' }); Path = $cmd.Source }
+        }
+    }
+    return $null
+}
+
+function /apkeditor {
+    param(
+        [Parameter(Position = 0)] [string]$Action,
+        [Parameter(ValueFromRemainingArguments = $true)] [string[]]$Rest
+    )
+    if (-not $Action) { Write-McError "Expected subcommand APKEditor (d, b, m, p, x, info, raw, path)" "/apkeditor "; return }
+    $act = $Action.ToLower()
+    $jar = Resolve-McJarTool 'APKEDITOR_JAR' @('APKEditor.jar', 'APKEditor*.jar', 'apkeditor*.jar')
+    $java = Resolve-McJavaExe
+
+    if ($act -eq 'path') {
+        Write-McLog "APKEditor.jar : $(if ($jar) { $jar } else { 'Tidak ditemukan' })" $(if ($jar) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Java runtime  : $(if ($java) { $java } else { 'Tidak ditemukan' })" $(if ($java) { 'Cyan' } else { 'Yellow' })
+        return
+    }
+    if (-not $jar) { Write-McError "APKEditor.jar tidak ditemukan di folder aktif/script/tools atau env APKEDITOR_JAR." "/apkeditor $Action"; return }
+    if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apkeditor"; return }
+
+    $jarArgs = @('-jar', $jar)
+    if ($act -eq 'raw') {
+        if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected argumen untuk '/apkeditor raw'" "/apkeditor raw "; return }
+        $jarArgs += $Rest
+    } elseif ($act -in @('d', 'b', 'm', 'p', 'x', 'info')) {
+        if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected input file/folder untuk '/apkeditor $act'" "/apkeditor $act "; return }
+        $jarArgs += $act
+        $hasI = $Rest | Where-Object { $_ -ieq '-i' }
+        if (-not $hasI -and -not $Rest[0].StartsWith('-')) {
+            $inp = try { $r = Resolve-McLocalPath $Rest[0]; if (Test-Path -LiteralPath $r) { $r } else { $Rest[0] } } catch { $Rest[0] }
+            $jarArgs += @('-i', $inp)
+            if ($Rest.Count -gt 1) { $jarArgs += $Rest[1..($Rest.Count - 1)] }
+        } else {
+            $jarArgs += $Rest
+        }
+    } else {
+        Write-McError "Unknown subcommand '$Action'. Pilih: d, b, m, p, x, info, raw, path" "/apkeditor $Action"
+        return
+    }
+
+    Write-McLog "Menjalankan APKEditor ($(Split-Path $jar -Leaf))..." 'DarkCyan'
+    & $java @jarArgs
+}
+
+function /apktool {
+    param(
+        [Parameter(Position = 0)] [string]$Action,
+        [Parameter(ValueFromRemainingArguments = $true)] [string[]]$Rest
+    )
+    if (-not $Action) { Write-McError "Expected subcommand Apktool (d, b, if, empty-framework-dir, version, raw, path)" "/apktool "; return }
+    $act = $Action.ToLower()
+    $tool = Resolve-McApktool
+    $java = Resolve-McJavaExe
+
+    if ($act -eq 'path') {
+        Write-McLog "Apktool       : $(if ($tool) { "$($tool.Path) ($($tool.Kind))" } else { 'Tidak ditemukan' })" $(if ($tool) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Java runtime  : $(if ($java) { $java } else { 'Tidak ditemukan' })" $(if ($java) { 'Cyan' } else { 'Yellow' })
+        return
+    }
+    if (-not $tool) { Write-McError "Apktool tidak ditemukan (apktool.jar / apktool.bat / PATH)." "/apktool $Action"; return }
+
+    $toolArgs = @()
+    switch ($act) {
+        { $_ -in 'd', 'b', 'if' } {
+            if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected target file/folder untuk '/apktool $act'" "/apktool $act "; return }
+            $toolArgs += $act
+            $tgt = $Rest[0]
+            if (-not $tgt.StartsWith('-')) {
+                $tgt = try { $r = Resolve-McLocalPath $tgt; if (Test-Path -LiteralPath $r) { $r } else { $tgt } } catch { $tgt }
+            }
+            $toolArgs += $tgt
+            if ($Rest.Count -gt 1) { $toolArgs += $Rest[1..($Rest.Count - 1)] }
+        }
+        { $_ -in 'empty-framework-dir', 'list-frameworks' } {
+            $toolArgs += $act
+            if ($Rest) { $toolArgs += $Rest }
+        }
+        'version' { $toolArgs += '--version' }
+        'raw' {
+            if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected argumen untuk '/apktool raw'" "/apktool raw "; return }
+            $toolArgs += $Rest
+        }
+        default { Write-McError "Unknown subcommand '$Action'" "/apktool $Action"; return }
+    }
+
+    Write-McLog "Menjalankan Apktool ($(Split-Path $tool.Path -Leaf))..." 'DarkCyan'
+    if ($tool.Kind -eq 'jar') {
+        if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apktool"; return }
+        & $java -jar $tool.Path @toolArgs
+    } else {
+        & $tool.Path @toolArgs
+    }
+}
+
 # --- 10. Custom Chatbox ala Minecraft (/chat, /say) ---
 $script:McInChatbox = $false
 
@@ -1168,14 +1342,16 @@ function script:Get-McSuggestions {
                 }
 
             if ($IncludeFiles -and $FilePattern) {
-                Get-ChildItem -LiteralPath $searchDir -Filter $FilePattern -File -ErrorAction SilentlyContinue |
-                    Sort-Object Name |
-                    ForEach-Object {
-                        if ($_.Name -like "$namePrefix*") {
-                            $cand = "$dirPart$($_.Name)"
-                            & $addItem (& $formatInsert $cand $false) $FileTip
-                        }
+                $patterns = $FilePattern -split ';' | Where-Object { $_ }
+                $files = $patterns | ForEach-Object {
+                    Get-ChildItem -LiteralPath $searchDir -Filter $_.Trim() -File -ErrorAction SilentlyContinue
+                } | Sort-Object Name -Unique
+                $files | ForEach-Object {
+                    if ($_.Name -like "$namePrefix*") {
+                        $cand = "$dirPart$($_.Name)"
+                        & $addItem (& $formatInsert $cand $false) $FileTip
                     }
+                }
             }
         } catch {}
     }
@@ -1275,6 +1451,22 @@ function script:Get-McSuggestions {
                         }
                     }
                 }
+                '/apkeditor' {
+                    if ($arg1 -in @('d', 'p', 'x', 'info')) {
+                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                    } elseif ($arg1 -eq 'm') {
+                        & $addLocalPathSuggestions '*.xapk;*.apkm;*.apks;*.zip;*.apk' 'Split APK / Archive' $prefix $true
+                    } elseif ($arg1 -eq 'b') {
+                        & $addLocalPathSuggestions $null 'Folder Project' $prefix $false
+                    }
+                }
+                '/apktool' {
+                    if ($arg1 -in @('d', 'if')) {
+                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                    } elseif ($arg1 -eq 'b') {
+                        & $addLocalPathSuggestions $null 'Folder Project' $prefix $false
+                    }
+                }
             }
         } elseif ($activeIdx -eq 3) {
             $cmd0 = & $resolveCmd $tokens[0]
@@ -1313,7 +1505,7 @@ function script:Apply-McSuggestion {
     $afterIdx = $TokenStart + $TokenLength
     $after = if ($afterIdx -lt $Buffer.Length) { $Buffer.Substring($afterIdx) } else { '' }
     $isFolder = ($Insert -match '[\\/]$')
-    $suffix = if ([string]::IsNullOrEmpty($after) -and -not $isFolder -and -not ($Insert -match '\.(apk|zip)$')) { ' ' } else { '' }
+    $suffix = if ([string]::IsNullOrEmpty($after) -and -not $isFolder -and -not ($Insert -match '\.(apk|zip|xapk|apkm|apks)$')) { ' ' } else { '' }
     return "$before$Insert$suffix$after"
 }
 
@@ -2327,6 +2519,19 @@ Register-ArgumentCompleter -CommandName '/cd' -ParameterName 'Folder' -ScriptBlo
     $s.Items | ForEach-Object {
         [System.Management.Automation.CompletionResult]::new($_.Insert, $_.Label, 'ProviderContainer', $_.Tip)
     }
+}
+
+Register-McCompleter @('/apkeditor') 'Action' @{
+    d = 'Decompile APK ke source/XML'; b = 'Build folder ke APK'
+    m = 'Merge split APK / XAPK / APKM'; p = 'Protect / obfuscate APK'
+    x = 'Refactor resource & nama APK'; info = 'Informasi detail APK'
+    raw = 'Argumen mentah APKEditor.jar'; path = 'Cek lokasi APKEditor.jar & java'
+}
+
+Register-McCompleter @('/apktool') 'Action' @{
+    d = 'Decode / decompile APK'; b = 'Build / recompile folder ke APK'
+    if = 'Install framework-res.apk'; 'empty-framework-dir' = 'Hapus cache framework'
+    version = 'Cek versi Apktool'; raw = 'Argumen mentah Apktool'; path = 'Cek lokasi apktool & java'
 }
 
 Register-McCompleter @('/chat') 'Mode' @{

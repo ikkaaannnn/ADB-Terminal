@@ -9,7 +9,8 @@ Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Bri
   - Menekan `Tab` melengkapi saran tanpa spasi akhir jika kandidat lebih dari satu — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau tekan `Spasi` untuk lanjut ke argumen berikutnya.
   - Jika hanya ada 1 saran cocok, `Tab` melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
 - **Antarmuka Chatbox HUD ala Minecraft**: jendela semi-transparan, `PIN: ON/OFF`, tombol `STOP` saat proses aktif, dan indikator `DEVICES: N`.
-- **22 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`.
+- **25 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/cd`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`, `/apkeditor`, `/apktool`.
+- **Dukungan `APKEditor.jar` & `Apktool`**: letakkan `APKEditor.jar` atau `apktool.jar`/`apktool.bat` di folder yang sama dengan `ADB-Terminal.exe` (atau subfolder `tools\`, folder kerja `/cd`, atau `PATH` untuk `apktool`), lalu jalankan `/apkeditor ...` dan `/apktool ...` (membutuhkan Java `java.exe` terpasang). Cek lewat `/apkeditor path` & `/apktool path`.
 - **PowerShell Script Bonus**: versi skrip PowerShell tersedia di `scripts/adb-minecraft-commands.ps1`.
 
 ## Download Aplikasi (`.exe`) dari GitHub Actions

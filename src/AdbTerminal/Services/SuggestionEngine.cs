@@ -231,6 +231,30 @@ public static class SuggestionEngine
                             }
                         }
                         break;
+                    case "/apkeditor":
+                        if (arg1 is "d" or "p" or "x" or "info")
+                        {
+                            AddLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem);
+                        }
+                        else if (arg1 == "m")
+                        {
+                            AddLocalPathSuggestions("*.xapk;*.apkm;*.apks;*.zip;*.apk", "Split APK / Archive", prefix, includeFiles: true, AddItem);
+                        }
+                        else if (arg1 == "b")
+                        {
+                            AddLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem);
+                        }
+                        break;
+                    case "/apktool":
+                        if (arg1 is "d" or "if")
+                        {
+                            AddLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem);
+                        }
+                        else if (arg1 == "b")
+                        {
+                            AddLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem);
+                        }
+                        break;
                 }
             }
             else if (activeIdx == 3)
@@ -278,10 +302,10 @@ public static class SuggestionEngine
         var afterIdx = tokenStart + tokenLength;
         var after = afterIdx < buffer.Length ? buffer[afterIdx..] : string.Empty;
         var isFolder = insert.EndsWith('\\') || insert.EndsWith('/');
+        var isPackageFile = Regex.IsMatch(insert, @"\.(apk|zip|xapk|apkm|apks)$", RegexOptions.IgnoreCase);
         var needsSpace = string.IsNullOrEmpty(after)
                       && !isFolder
-                      && !insert.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
-                      && !insert.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+                      && !isPackageFile;
         return needsSpace ? $"{before}{insert} {after}" : $"{before}{insert}{after}";
     }
 
@@ -358,10 +382,16 @@ public static class SuggestionEngine
                 addItem(FormatInsert(candidate, isDir: true), "Folder (Tab untuk buka isi)");
             }
 
-            // 2. File yang cocok di dalam folder tersebut
+            // 2. File yang cocok di dalam folder tersebut (mendukung multi-pattern dipisah ';')
             if (includeFiles && !string.IsNullOrEmpty(filePattern))
             {
-                foreach (var file in Directory.EnumerateFiles(searchDir, filePattern).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                var patterns = filePattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var matchedFiles = patterns
+                    .SelectMany(pat => Directory.EnumerateFiles(searchDir, pat))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var file in matchedFiles)
                 {
                     var fileName = Path.GetFileName(file);
                     if (!fileName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
