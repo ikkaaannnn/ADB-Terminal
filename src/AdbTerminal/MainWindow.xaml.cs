@@ -46,11 +46,11 @@ public partial class MainWindow : Window
         ChatLog.Document.Blocks.Clear();
         AppendLine(ChatLine.Of(
             new ChatSegment("[ADB] ", ChatColor.Green),
-            new ChatSegment("ADB-Terminal (Minecraft Chatbox) siap! Ketik ", ChatColor.Gray),
+            new ChatSegment("Chat and Commands siap! Ketik ", ChatColor.Gray),
             new ChatSegment("/", ChatColor.Yellow),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
             new ChatSegment("Tab / Shift+Tab", ChatColor.Cyan),
-            new ChatSegment(" cycle autocomplete, ", ChatColor.Gray),
+            new ChatSegment(" cycle, ", ChatColor.Gray),
             new ChatSegment("/help", ChatColor.Yellow),
             new ChatSegment(" untuk panduan.", ChatColor.Gray)));
 
@@ -85,7 +85,7 @@ public partial class MainWindow : Window
             [ChatColor.DarkRed] = MakeBrush("#AA0000"),
             [ChatColor.Magenta] = MakeBrush("#FF55FF"),
             [ChatColor.Gray] = MakeBrush("#AAAAAA"),
-            [ChatColor.DarkGray] = MakeBrush("#666666"),
+            [ChatColor.DarkGray] = MakeBrush("#777777"),
             [ChatColor.White] = MakeBrush("#FFFFFF")
         };
         return map;
@@ -111,14 +111,14 @@ public partial class MainWindow : Window
         try
         {
             var devices = await _adb.GetConnectedDevicesAsync();
-            DevicePillBtn.Content = $"DEVICES: {devices.Count}";
+            DevicePillBtn.Content = $"DEV: {devices.Count}";
             DevicePillBtn.Foreground = devices.Count > 0
                 ? BrushesByColor[ChatColor.Green]
                 : BrushesByColor[ChatColor.Gray];
         }
         catch
         {
-            DevicePillBtn.Content = "DEVICES: ?";
+            DevicePillBtn.Content = "DEV: ?";
             DevicePillBtn.Foreground = BrushesByColor[ChatColor.Red];
         }
     }
@@ -233,11 +233,13 @@ public partial class MainWindow : Window
             SuggestList.ItemsSource = sug.Items;
             SuggestList.SelectedIndex = 0;
             SuggestBox.Visibility = Visibility.Visible;
+            MoreHint.Visibility = sug.Items.Count > 11 ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {
             SuggestList.ItemsSource = null;
             SuggestBox.Visibility = Visibility.Collapsed;
+            MoreHint.Visibility = Visibility.Collapsed;
         }
 
         UpdateGhostHint();
@@ -426,17 +428,69 @@ public partial class MainWindow : Window
         ChatInput.Focus();
     }
 
-    private void PinBtn_Click(object sender, RoutedEventArgs e)
+    private async void HelpBtn_Click(object sender, RoutedEventArgs e)
     {
-        Topmost = !Topmost;
-        PinBtn.Content = Topmost ? "PIN: ON" : "PIN: OFF";
+        await ExecuteInputAsync("/help");
         ChatInput.Focus();
     }
 
-    private void ClearBtn_Click(object sender, RoutedEventArgs e)
+    private void SlashBtn_Click(object sender, RoutedEventArgs e)
     {
+        ResetCycling();
+        if (string.IsNullOrEmpty(ChatInput.Text))
+        {
+            ChatInput.Text = "/";
+        }
+        else if (!ChatInput.Text.StartsWith('/'))
+        {
+            ChatInput.Text = "/" + ChatInput.Text;
+        }
+        ChatInput.CaretIndex = ChatInput.Text.Length;
+        ChatInput.Focus();
+    }
+
+    private void GearBtn_Click(object sender, RoutedEventArgs e)
+    {
+        PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+        SettingsPopup.IsOpen = !SettingsPopup.IsOpen;
+    }
+
+    private void PinMenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = !Topmost;
+        PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+        SettingsPopup.IsOpen = false;
+        ChatInput.Focus();
+    }
+
+    private async void DevListMenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
+        await ExecuteInputAsync("/dev list");
+        ChatInput.Focus();
+    }
+
+    private async void DevPathMenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
+        await ExecuteInputAsync("/dev path");
+        ChatInput.Focus();
+    }
+
+    private void ClearMenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
         ChatLog.Document.Blocks.Clear();
         ChatInput.Focus();
+    }
+
+    private async void SendBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var line = ChatInput.Text;
+        ResetCycling();
+        ChatInput.Text = string.Empty;
+        ChatInput.Focus();
+        await ExecuteInputAsync(line);
     }
 
     private void MinBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -553,7 +607,11 @@ public partial class MainWindow : Window
 
             case Key.Escape:
                 ResetCycling();
-                if (ChatInput.Text.Length > 0)
+                if (SettingsPopup.IsOpen)
+                {
+                    SettingsPopup.IsOpen = false;
+                }
+                else if (ChatInput.Text.Length > 0)
                 {
                     ChatInput.Text = string.Empty;
                 }

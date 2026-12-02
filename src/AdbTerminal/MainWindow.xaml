@@ -1,129 +1,287 @@
 <Window x:Class="AdbTerminal.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ADB-Terminal // Minecraft Chatbox"
+        Title="Chat and Commands - ADB-Terminal"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="860" Height="540" MinWidth="560" MinHeight="360"
+        Width="920" Height="560" MinWidth="600" MinHeight="380"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip">
-    <Border Background="#E0101010" BorderBrush="#555555" BorderThickness="2" CornerRadius="0">
+
+    <Window.Resources>
+        <!-- Classic Minecraft Bedrock 3D Beveled Button Style -->
+        <Style x:Key="McBevelButton" TargetType="Button">
+            <Setter Property="Background" Value="#C6C6C6"/>
+            <Setter Property="Foreground" Value="#2B2B2B"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Outer" BorderBrush="#1A1A1A" BorderThickness="1" Background="{TemplateBinding Background}">
+                            <Border x:Name="Highlight" BorderBrush="#FFFFFF" BorderThickness="2,2,0,0">
+                                <Border x:Name="Shadow" BorderBrush="#5A5A5A" BorderThickness="0,0,2,2">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Margin="{TemplateBinding Padding}"/>
+                                </Border>
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Outer" Property="Background" Value="#D8D8D8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Outer" Property="Background" Value="#A8A8A8"/>
+                                <Setter TargetName="Highlight" Property="BorderBrush" Value="#5A5A5A"/>
+                                <Setter TargetName="Shadow" Property="BorderBrush" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Flat Top-Bar Text Button (< Exit) -->
+        <Style x:Key="McHeaderFlatButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#333333"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B0B0B0"/>
+                                <Setter Property="Foreground" Value="#000000"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#9A9A9A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- Outer Translucent Minecraft Chat Screen Backdrop -->
+    <Border Background="#D90B0D12" BorderBrush="#1A1A1A" BorderThickness="2" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="36"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="42"/>
+                <RowDefinition Height="48"/>
             </Grid.RowDefinitions>
 
-            <!-- Draggable Header Bar -->
-            <Border x:Name="HeaderBar" Grid.Row="0" Background="#F01A1A1A" BorderBrush="#333333" BorderThickness="0,0,0,1"
+            <!-- Top Header Bar (Minecraft Bedrock Light-Gray Bevel) -->
+            <Border x:Name="HeaderBar" Grid.Row="0" Background="#C6C6C6" BorderBrush="#1A1A1A" BorderThickness="0,0,0,1"
                     MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
-                <Grid Margin="10,0,8,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+                <Border BorderBrush="#FFFFFF" BorderThickness="1,2,0,0">
+                    <Border BorderBrush="#666666" BorderThickness="0,0,1,2">
+                        <Grid Margin="4,0,6,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/Assets/app.png" Width="18" Height="18"
-                               Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock Text="ADB-TERMINAL // MINECRAFT CHAT" Foreground="#FFFFFF"
-                                   FontFamily="Consolas" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
-                    </StackPanel>
+                            <!-- Left: < Exit -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <Button x:Name="CloseBtn" Style="{StaticResource McHeaderFlatButton}"
+                                        Click="CloseBtn_Click" Padding="8,4" ToolTip="Tutup ADB-Terminal (Esc)">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="pack://application:,,,/Assets/app.png" Width="15" Height="15"
+                                               Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <TextBlock Text="&lt; Exit" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="DevicePillBtn" Content="DEVICES: ..." Click="DevicePillBtn_Click"
-                                Background="#202020" Foreground="#55FF55" BorderBrush="#3E5E3E" BorderThickness="1"
-                                FontFamily="Consolas" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"
-                                ToolTip="Klik untuk melihat daftar perangkat (/dev list)"/>
-                        <Button x:Name="StopBtn" Content="STOP" Click="StopBtn_Click" Visibility="Collapsed"
-                                Background="#4A1A1A" Foreground="#FF5555" BorderBrush="#AA3333" BorderThickness="1"
-                                FontFamily="Consolas" FontWeight="Bold" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"
-                                ToolTip="Hentikan proses ADB yang sedang berjalan (Ctrl+C / /stop)"/>
-                        <Button x:Name="PinBtn" Content="PIN: ON" Click="PinBtn_Click"
-                                Background="#262626" Foreground="#55FFFF" BorderBrush="#555555" BorderThickness="1"
-                                FontFamily="Consolas" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"/>
-                        <Button x:Name="ClearBtn" Content="CLEAR" Click="ClearBtn_Click"
-                                Background="#262626" Foreground="#FFFF55" BorderBrush="#555555" BorderThickness="1"
-                                FontFamily="Consolas" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"/>
-                        <Button x:Name="MinBtn" Content="_" Click="MinBtn_Click"
-                                Background="#262626" Foreground="#AAAAAA" BorderBrush="#555555" BorderThickness="1"
-                                FontFamily="Consolas" FontSize="11" Padding="8,3" Margin="0,0,4,0" Cursor="Hand"/>
-                        <Button x:Name="MaxBtn" Content="[]" Click="MaxBtn_Click"
-                                Background="#262626" Foreground="#AAAAAA" BorderBrush="#555555" BorderThickness="1"
-                                FontFamily="Consolas" FontSize="11" Padding="7,3" Margin="0,0,4,0" Cursor="Hand"/>
-                        <Button x:Name="CloseBtn" Content="X" Click="CloseBtn_Click"
-                                Background="#3A1818" Foreground="#FF5555" BorderBrush="#773333" BorderThickness="1"
-                                FontFamily="Consolas" FontWeight="Bold" FontSize="11" Padding="9,3" Cursor="Hand"/>
-                    </StackPanel>
-                </Grid>
+                            <!-- Center: Chat and Commands -->
+                            <TextBlock Grid.Column="1" Text="Chat and Commands" Foreground="#2E2E2E"
+                                       FontFamily="Consolas" FontWeight="Bold" FontSize="14"
+                                       VerticalAlignment="Center" HorizontalAlignment="Center"/>
+
+                            <!-- Right: Status & Window Controls -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <Button x:Name="StopBtn" Content="STOP" Click="StopBtn_Click" Visibility="Collapsed"
+                                        Background="#C93A3A" Foreground="#FFFFFF" BorderBrush="#1A1A1A" BorderThickness="1"
+                                        FontFamily="Consolas" FontWeight="Bold" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"
+                                        ToolTip="Hentikan proses ADB yang sedang berjalan (Ctrl+C / /stop)"/>
+                                <Button x:Name="DevicePillBtn" Content="DEV: ..." Click="DevicePillBtn_Click"
+                                        Background="#3B3B3B" Foreground="#55FF55" BorderBrush="#1A1A1A" BorderThickness="1"
+                                        FontFamily="Consolas" FontWeight="Bold" FontSize="11" Padding="8,3" Margin="0,0,6,0" Cursor="Hand"
+                                        ToolTip="Klik untuk melihat daftar perangkat (/dev list)"/>
+                                <Button x:Name="MinBtn" Content="_" Style="{StaticResource McBevelButton}"
+                                        Click="MinBtn_Click" Width="26" Height="24" FontSize="11" Margin="0,0,3,0" ToolTip="Minimize"/>
+                                <Button x:Name="MaxBtn" Content="[]" Style="{StaticResource McBevelButton}"
+                                        Click="MaxBtn_Click" Width="26" Height="24" FontSize="11" ToolTip="Maximize / Restore"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Border>
             </Border>
 
-            <!-- Scrollable Chat Log (bottom-up seperti Minecraft) -->
+            <!-- Scrollable Chat Log (Bottom-up seperti Minecraft) -->
             <ScrollViewer x:Name="ChatScroll" Grid.Row="1"
                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
                              VerticalAlignment="Bottom"
                              Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                             FontFamily="Consolas" FontSize="13" Padding="10,8"
+                             FontFamily="Consolas" FontSize="13.5" Padding="10,6"
                              VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
                              PreviewMouseWheel="ChatLog_PreviewMouseWheel"/>
             </ScrollViewer>
 
-            <!-- Floating Brigadier Suggestion Box -->
-            <Border x:Name="SuggestBox" Grid.Row="2" Visibility="Collapsed" Background="#F5080808"
-                    BorderBrush="#3C3C3C" BorderThickness="1" Margin="8,0,8,4">
-                <ListBox x:Name="SuggestList" MaxHeight="165" Background="Transparent" BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         MouseLeftButtonUp="SuggestList_MouseLeftButtonUp">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="6,3"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Style.Triggers>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#1E4D5C"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="#FFFF55"
-                                           FontFamily="Consolas" FontSize="12" FontWeight="Bold" Margin="0,0,14,0"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Tip}" Foreground="#AAAAAA"
-                                           FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+            <!-- Minecraft-style Command Suggestion List -->
+            <Border x:Name="SuggestBox" Grid.Row="2" Visibility="Collapsed" Background="#D905070A"
+                    BorderBrush="#2E2E2E" BorderThickness="0,1,0,0" Padding="4,3,4,2">
+                <StackPanel>
+                    <ListBox x:Name="SuggestList" MaxHeight="300" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseLeftButtonUp="SuggestList_MouseLeftButtonUp">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="6,2"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="#263B47"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Label, Mode=OneWay}" FontFamily="Consolas" FontSize="13.5">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Foreground" Value="#55FFFF"/>
+                                                        <Setter Property="FontWeight" Value="Bold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Column="1" Text=" - " Foreground="#B8B8B8" FontFamily="Consolas" FontSize="13.5"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Tip, Mode=OneWay}" Foreground="#E2E2E2"
+                                               FontFamily="Consolas" FontSize="13.5" FontStyle="Italic"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="MoreHint" Text="..." Foreground="#FFFFFF" FontFamily="Consolas"
+                               FontSize="13" FontWeight="Bold" Margin="8,0,0,2" Visibility="Collapsed"/>
+                </StackPanel>
             </Border>
 
-            <!-- Minecraft Chat Input Bar -->
-            <Border Grid.Row="3" Background="#EB000000" BorderBrush="#777777" BorderThickness="1" Margin="8,0,8,8">
-                <Grid VerticalAlignment="Center" Margin="8,0,8,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="&gt; " Foreground="#55FF55"
-                               FontFamily="Consolas" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <Grid Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="GhostText" Foreground="#666666" FontFamily="Consolas" FontSize="14"
-                                   VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
-                        <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                                 CaretBrush="#55FF55" FontFamily="Consolas" FontSize="14" VerticalAlignment="Center"
-                                 TextChanged="ChatInput_TextChanged" PreviewKeyDown="ChatInput_PreviewKeyDown"/>
-                    </Grid>
-                </Grid>
+            <!-- Bottom Minecraft Bedrock Toolbar & Inset Input Bar -->
+            <Border Grid.Row="3" Background="#C6C6C6" BorderBrush="#1A1A1A" BorderThickness="0,1,0,0">
+                <Border BorderBrush="#E8E8E8" BorderThickness="1,2,0,0">
+                    <Border BorderBrush="#5A5A5A" BorderThickness="0,0,1,2">
+                        <Grid Margin="6,5,6,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Button 1: Help / Keyboard Icon -->
+                            <Button x:Name="HelpBtn" Grid.Column="0" Style="{StaticResource McBevelButton}"
+                                    Width="38" Height="34" Margin="0,0,4,0" Click="HelpBtn_Click"
+                                    ToolTip="Tampilkan semua perintah (/help)">
+                                <Path Data="M2,3 H18 V13 H2 Z M4,5 H6 V7 H4 Z M8,5 H10 V7 H8 Z M12,5 H14 V7 H12 Z M15,5 H16 V7 H15 Z M4,8 H6 V10 H4 Z M7,8 H13 V10 H7 Z M14,8 H16 V10 H14 Z"
+                                      Fill="#444444" Width="20" Height="15" Stretch="Uniform"/>
+                            </Button>
+
+                            <!-- Button 2: Slash Command Quick Trigger (/) -->
+                            <Button x:Name="SlashBtn" Grid.Column="1" Content="/" Style="{StaticResource McBevelButton}"
+                                    Width="38" Height="34" Margin="0,0,4,0" FontSize="16" Foreground="#333333"
+                                    Click="SlashBtn_Click" ToolTip="Mulai perintah (/)"/>
+
+                            <!-- Button 3: Gear / Chat Settings -->
+                            <Button x:Name="GearBtn" Grid.Column="2" Style="{StaticResource McBevelButton}"
+                                    Width="38" Height="34" Margin="0,0,6,0" Click="GearBtn_Click"
+                                    ToolTip="Pengaturan Chatbox (PIN, Clear, Devices, ADB)">
+                                <Grid Width="18" Height="18">
+                                    <Path Data="M7,0 H11 V2.5 L12.8,3.3 L14.6,1.5 L16.5,3.4 L14.7,5.2 L15.5,7 H18 V11 H15.5 L14.7,12.8 L16.5,14.6 L14.6,16.5 L12.8,14.7 L11,15.5 V18 H7 V15.5 L5.2,14.7 L3.4,16.5 L1.5,14.6 L3.3,12.8 L2.5,11 H0 V7 H2.5 L3.3,5.2 L1.5,3.4 L3.4,1.5 L5.2,3.3 L7,2.5 Z"
+                                          Fill="#7A8CA8" Stroke="#2A3240" StrokeThickness="1" Stretch="Uniform"/>
+                                    <Ellipse Width="6" Height="6" Fill="#C6C6C6" Stroke="#2A3240" StrokeThickness="1"/>
+                                </Grid>
+                            </Button>
+
+                            <!-- Center: Dark Inset Chat Input Box -->
+                            <Border Grid.Column="3" Background="#464646" BorderBrush="#1E1E1E" BorderThickness="2,2,0,0" Margin="0,0,6,0">
+                                <Border BorderBrush="#888888" BorderThickness="0,0,1,1">
+                                    <Grid VerticalAlignment="Center" Margin="8,0,8,0">
+                                        <TextBlock x:Name="GhostText" Foreground="#9A9A9A" FontFamily="Consolas" FontSize="14"
+                                                   VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
+                                        <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
+                                                 CaretBrush="#55FF55" FontFamily="Consolas" FontSize="14" VerticalAlignment="Center"
+                                                 TextChanged="ChatInput_TextChanged" PreviewKeyDown="ChatInput_PreviewKeyDown"/>
+                                    </Grid>
+                                </Border>
+                            </Border>
+
+                            <!-- Right: Wide Send Button (Chat Bubble + Arrow) -->
+                            <Button x:Name="SendBtn" Grid.Column="4" Style="{StaticResource McBevelButton}"
+                                    Width="68" Height="34" Click="SendBtn_Click" ToolTip="Kirim / Eksekusi (Enter)">
+                                <Grid Width="26" Height="18">
+                                    <Path Data="M1,2 H25 V14 H10 L5,18 V14 H1 Z"
+                                          Fill="#FFFFFF" Stroke="#333333" StrokeThickness="1.3" Stretch="Fill"/>
+                                    <Path Data="M8,8 H16 M13,5 L17,8 L13,11"
+                                          Stroke="#333333" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Grid>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Border>
             </Border>
+
+            <!-- Gear Settings Popup -->
+            <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=GearBtn}" Placement="Top"
+                   VerticalOffset="-4" StaysOpen="False" AllowsTransparency="True">
+                <Border Background="#C6C6C6" BorderBrush="#1A1A1A" BorderThickness="2" Padding="4">
+                    <Border BorderBrush="#FFFFFF" BorderThickness="1,1,0,0" Padding="4">
+                        <StackPanel Width="220">
+                            <TextBlock Text="CHAT SETTINGS" Foreground="#2E2E2E" FontFamily="Consolas" FontWeight="Bold"
+                                       FontSize="12" Margin="4,2,4,6"/>
+                            <Button x:Name="PinMenuBtn" Content="Always On Top: ON" Style="{StaticResource McBevelButton}"
+                                    Height="28" FontSize="11.5" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
+                            <Button x:Name="DevListMenuBtn" Content="Cek Devices (/dev list)" Style="{StaticResource McBevelButton}"
+                                    Height="28" FontSize="11.5" Margin="0,0,0,4" Click="DevListMenuBtn_Click"/>
+                            <Button x:Name="DevPathMenuBtn" Content="Info ADB (/dev path)" Style="{StaticResource McBevelButton}"
+                                    Height="28" FontSize="11.5" Margin="0,0,0,4" Click="DevPathMenuBtn_Click"/>
+                            <Button x:Name="ClearMenuBtn" Content="Clear Chat (/clear-chat)" Style="{StaticResource McBevelButton}"
+                                    Height="28" FontSize="11.5" Click="ClearMenuBtn_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Popup>
         </Grid>
     </Border>
 </Window>

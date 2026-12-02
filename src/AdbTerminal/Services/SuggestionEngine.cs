@@ -59,19 +59,24 @@ public static class SuggestionEngine
         void AddCommandList(string word)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var combined = new List<(string Cmd, string Desc)>();
             foreach (var entry in HelpCatalog.Entries)
             {
                 if (entry.Command.StartsWith(word, StringComparison.OrdinalIgnoreCase) && seen.Add(entry.Command))
                 {
-                    AddItem(entry.Command, entry.Desc);
+                    combined.Add((entry.Command, entry.Desc));
                 }
             }
-            foreach (var alias in HelpCatalog.AliasMap.OrderBy(a => a.Key))
+            foreach (var alias in HelpCatalog.AliasMap)
             {
                 if (alias.Key.StartsWith(word, StringComparison.OrdinalIgnoreCase) && seen.Add(alias.Key))
                 {
-                    AddItem(alias.Key, $"Alias untuk {alias.Value}");
+                    combined.Add((alias.Key, $"Alias untuk {alias.Value}"));
                 }
+            }
+            foreach (var item in combined.OrderBy(c => c.Cmd, StringComparer.OrdinalIgnoreCase))
+            {
+                AddItem(item.Cmd, item.Desc);
             }
         }
 
