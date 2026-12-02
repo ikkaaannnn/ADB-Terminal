@@ -113,13 +113,13 @@ public partial class MainWindow : Window
             var devices = await _adb.GetConnectedDevicesAsync();
             DevicePillBtn.Content = $"DEV: {devices.Count}";
             DevicePillBtn.Foreground = devices.Count > 0
-                ? BrushesByColor[ChatColor.Green]
-                : BrushesByColor[ChatColor.Gray];
+                ? BrushesByColor[ChatColor.DarkGreen]
+                : BrushesByColor[ChatColor.DarkGray];
         }
         catch
         {
             DevicePillBtn.Content = "DEV: ?";
-            DevicePillBtn.Foreground = BrushesByColor[ChatColor.Red];
+            DevicePillBtn.Foreground = BrushesByColor[ChatColor.DarkRed];
         }
     }
 
@@ -233,7 +233,7 @@ public partial class MainWindow : Window
             SuggestList.ItemsSource = sug.Items;
             SuggestList.SelectedIndex = 0;
             SuggestBox.Visibility = Visibility.Visible;
-            MoreHint.Visibility = sug.Items.Count > 11 ? Visibility.Visible : Visibility.Collapsed;
+            MoreHint.Visibility = sug.Items.Count > 14 ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {

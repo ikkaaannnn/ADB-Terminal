@@ -21,6 +21,7 @@
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\app.png" />
+    <Resource Include="Assets\Monocraft.ttf" />
     <EmbeddedResource Include="Assets\platform-tools.zip"
                       LogicalName="AdbTerminal.Assets.platform-tools.zip"
                       Condition="Exists('Assets\platform-tools.zip')" />
