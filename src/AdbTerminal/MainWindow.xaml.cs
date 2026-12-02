@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AdbTerminal.Models;
@@ -12,6 +14,7 @@ namespace AdbTerminal;
 public partial class MainWindow : Window
 {
     private const int MaxChatParagraphs = 2000;
+    private const uint MonitorDefaultToNearest = 0x00000002;
 
     private static readonly IReadOnlyDictionary<ChatColor, SolidColorBrush> BrushesByColor =
         CreateFrozenBrushes();
@@ -24,6 +27,10 @@ public partial class MainWindow : Window
     private int _historyIndex;
     private SuggestionResult _lastSuggestions = new();
     private bool _isExecuting;
+
+    // Managed Windows WorkArea maximize state (tidak menutupi Taskbar)
+    private bool _isMaximized;
+    private Rect _restoreBounds;
 
     // Minecraft Brigadier Tab-cycling state
     private bool _isProgrammaticEdit;
@@ -401,19 +408,126 @@ public partial class MainWindow : Window
         }
         else if (e.LeftButton == MouseButtonState.Pressed)
         {
-            if (WindowState == WindowState.Maximized)
+            if (_isMaximized)
             {
-                WindowState = WindowState.Normal;
+                var relPos = e.GetPosition(this);
+                var ratioX = ActualWidth > 0 ? relPos.X / ActualWidth : 0.5;
+                var screenPos = PointToScreen(relPos);
+                var source = PresentationSource.FromVisual(this);
+                var dipPos = source?.CompositionTarget?.TransformFromDevice.Transform(screenPos) ?? screenPos;
+
+                RestoreFromMaximize();
+                Left = dipPos.X - (Width * ratioX);
+                Top = dipPos.Y - relPos.Y;
             }
             DragMove();
         }
     }
 
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (WindowState == WindowState.Maximized)
+        {
+            WindowState = WindowState.Normal;
+            if (!_isMaximized)
+            {
+                MaximizeToWorkArea();
+            }
+        }
+    }
+
     private void ToggleMaximize()
     {
-        WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
+        if (_isMaximized)
+        {
+            RestoreFromMaximize();
+        }
+        else
+        {
+            MaximizeToWorkArea();
+        }
+    }
+
+    private void MaximizeToWorkArea()
+    {
+        _restoreBounds = new Rect(Left, Top, Width, Height);
+        var wa = GetCurrentMonitorWorkArea();
+        ResizeMode = ResizeMode.NoResize;
+        Left = wa.Left;
+        Top = wa.Top;
+        Width = wa.Width;
+        Height = wa.Height;
+        _isMaximized = true;
+        MaxBtn.Content = "][";
+        MaxBtn.ToolTip = "Restore Window";
+    }
+
+    private void RestoreFromMaximize()
+    {
+        ResizeMode = ResizeMode.CanResizeWithGrip;
+        if (_restoreBounds.Width > 0 && _restoreBounds.Height > 0)
+        {
+            Left = _restoreBounds.Left;
+            Top = _restoreBounds.Top;
+            Width = _restoreBounds.Width;
+            Height = _restoreBounds.Height;
+        }
+        _isMaximized = false;
+        MaxBtn.Content = "[]";
+        MaxBtn.ToolTip = "Maximize Window";
+    }
+
+    private Rect GetCurrentMonitorWorkArea()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                var hMonitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+                if (hMonitor != IntPtr.Zero)
+                {
+                    var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+                    if (GetMonitorInfo(hMonitor, ref info))
+                    {
+                        var source = PresentationSource.FromVisual(this);
+                        var transform = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+                        var topLeft = transform.Transform(new Point(info.rcWork.left, info.rcWork.top));
+                        var bottomRight = transform.Transform(new Point(info.rcWork.right, info.rcWork.bottom));
+                        return new Rect(topLeft, bottomRight);
+                    }
+                }
+            }
+        }
+        catch { }
+
+        return SystemParameters.WorkArea;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public Win32Rect rcMonitor;
+        public Win32Rect rcWork;
+        public uint dwFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect
+    {
+        public int left;
+        public int top;
+        public int right;
+        public int bottom;
     }
 
     private async void DevicePillBtn_Click(object sender, RoutedEventArgs e)
@@ -425,12 +539,6 @@ public partial class MainWindow : Window
     private void StopBtn_Click(object sender, RoutedEventArgs e)
     {
         _adb.StopActiveProcess();
-        ChatInput.Focus();
-    }
-
-    private async void HelpBtn_Click(object sender, RoutedEventArgs e)
-    {
-        await ExecuteInputAsync("/help");
         ChatInput.Focus();
     }
 

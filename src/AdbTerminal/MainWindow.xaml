@@ -120,7 +120,7 @@
                                 <Button x:Name="MinBtn" Content="_" Style="{StaticResource McHeaderFlatButton}"
                                         Click="MinBtn_Click" Padding="7,3" FontSize="11" ToolTip="Minimize"/>
                                 <Button x:Name="MaxBtn" Content="[]" Style="{StaticResource McHeaderFlatButton}"
-                                        Click="MaxBtn_Click" Padding="6,3" FontSize="11" ToolTip="Maximize / Restore"/>
+                                        Click="MaxBtn_Click" Padding="6,3" FontSize="11" ToolTip="Maximize Window"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -204,26 +204,17 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- Button 1: Keyboard / Help Icon -->
-                            <Button x:Name="HelpBtn" Grid.Column="0" Style="{StaticResource McBevelButton}"
-                                    Width="38" Height="34" Margin="0,0,4,0" Click="HelpBtn_Click"
-                                    ToolTip="Tampilkan semua perintah (/help)">
-                                <Path Data="M1,2 H19 V14 H1 Z M3,4 H5 V6 H3 Z M7,4 H9 V6 H7 Z M11,4 H13 V6 H11 Z M15,4 H17 V6 H15 Z M3,7 H5 V9 H3 Z M7,7 H9 V9 H7 Z M11,7 H13 V9 H11 Z M15,7 H17 V9 H15 Z M3,10 H5 V12 H3 Z M6,10 H14 V12 H6 Z M15,10 H17 V12 H15 Z"
-                                      Fill="#444444" Width="20" Height="15" Stretch="Fill"/>
-                            </Button>
-
-                            <!-- Button 2: Slash Command Quick Trigger (/) -->
-                            <Button x:Name="SlashBtn" Grid.Column="1" Content="/" Style="{StaticResource McBevelButton}"
+                            <!-- Button 1: Slash Command Quick Trigger (/) -->
+                            <Button x:Name="SlashBtn" Grid.Column="0" Content="/" Style="{StaticResource McBevelButton}"
                                     Width="38" Height="34" Margin="0,0,4,0" FontSize="15" Foreground="#383838"
                                     Click="SlashBtn_Click" ToolTip="Mulai perintah (/)"/>
 
-                            <!-- Button 3: Gear / Chat Settings -->
-                            <Button x:Name="GearBtn" Grid.Column="2" Style="{StaticResource McBevelButton}"
+                            <!-- Button 2: Gear / Chat Settings -->
+                            <Button x:Name="GearBtn" Grid.Column="1" Style="{StaticResource McBevelButton}"
                                     Width="38" Height="34" Margin="0,0,5,0" Click="GearBtn_Click"
                                     ToolTip="Pengaturan Chatbox (PIN, Clear, Devices, ADB)">
                                 <Grid Width="20" Height="20">
@@ -234,7 +225,7 @@
                             </Button>
 
                             <!-- Center: Medium-Dark Inset Chat Input Box (persis tanpa prompt >) -->
-                            <Border Grid.Column="3" Background="#525252" BorderBrush="#1A1A1A" BorderThickness="1" Margin="0,0,5,0">
+                            <Border Grid.Column="2" Background="#525252" BorderBrush="#1A1A1A" BorderThickness="1" Margin="0,0,5,0">
                                 <Border BorderBrush="#2A2A2A" BorderThickness="2,2,0,0">
                                     <Border BorderBrush="#7E7E7E" BorderThickness="0,0,1,1">
                                         <Grid VerticalAlignment="Center" Margin="8,0,8,0">
@@ -250,7 +241,7 @@
                             </Border>
 
                             <!-- Right: Wide Send Button (Speech Bubble + Right Arrow) -->
-                            <Button x:Name="SendBtn" Grid.Column="4" Style="{StaticResource McBevelButton}"
+                            <Button x:Name="SendBtn" Grid.Column="3" Style="{StaticResource McBevelButton}"
                                     Width="76" Height="34" Click="SendBtn_Click" ToolTip="Kirim / Eksekusi (Enter)">
                                 <Grid Width="28" Height="20">
                                     <Path Data="M1,1 H27 V15 H11 L5,19 V15 H1 Z"
