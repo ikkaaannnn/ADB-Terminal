@@ -135,10 +135,36 @@ public sealed class AdbRunner
             {
                 hashHex = Convert.ToHexString(sha.ComputeHash(stream))[..12];
             }
-            stream.Position = 0;
 
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var targetRoot = Path.Combine(localAppData, "ADB-Terminal", "platform-tools");
+            var candidates = new[]
+            {
+                Path.Combine(AppContext.BaseDirectory, "platform-tools"),
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ADB-Terminal",
+                    "platform-tools")
+            };
+
+            foreach (var targetRoot in candidates)
+            {
+                var extracted = TryExtractZipToFolder(stream, targetRoot, hashHex);
+                if (!string.IsNullOrEmpty(extracted))
+                {
+                    return extracted;
+                }
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? TryExtractZipToFolder(Stream zipStream, string targetRoot, string hashHex)
+    {
+        try
+        {
             var adbExe = Path.Combine(targetRoot, "adb.exe");
             var stampFile = Path.Combine(targetRoot, ".bundle-version");
 
@@ -157,7 +183,8 @@ public sealed class AdbRunner
             }
             Directory.CreateDirectory(targetRoot);
 
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+            zipStream.Position = 0;
+            using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true))
             {
                 foreach (var entry in archive.Entries)
                 {

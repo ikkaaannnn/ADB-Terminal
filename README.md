@@ -3,7 +3,7 @@
 Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Brigadier)** untuk menjalankan perintah **ADB, TWRP, dan ADB Sideload** secara interaktif, sudah **termasuk Android Platform Tools (`adb.exe` & DLL pendukung) bawaan** dengan ukuran build yang ringkas.
 
 ## Fitur Utama
-- **Android Platform Tools Terintegrasi & Ringkas**: `ADB-Terminal.exe` hanya menyematkan komponen inti ADB (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`) tanpa tool tambahan yang tidak terpakai, lalu mengekstraknya otomatis satu kali ke `%LOCALAPPDATA%\ADB-Terminal\platform-tools`. Cek lokasi aktif lewat `/dev path`.
+- **Android Platform Tools Terintegrasi & Ringkas**: `ADB-Terminal.exe` hanya menyematkan komponen inti ADB (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`), dan menyimpannya di folder `platform-tools/` **di folder yang sama dengan `ADB-Terminal.exe`** (jika dijalankan dari paket ZIP sudah langsung tersedia, atau otomatis diekstrak ke sebelah `.exe` pada saat pertama dijalankan; fallback ke `%LOCALAPPDATA%\ADB-Terminal\platform-tools` bila folder `.exe` read-only). Cek lokasi aktif lewat `/dev path`.
 - **Kontrol `Tab` Identik dengan Minecraft (Brigadier)**:
   - Mengetik `/` langsung memunculkan daftar saran & *ghost hint* sesuai item yang dipilih.
   - Menekan `Tab` melengkapi saran tanpa spasi akhir jika kandidat lebih dari satu — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau tekan `Spasi` untuk lanjut ke argumen berikutnya.
