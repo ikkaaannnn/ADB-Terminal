@@ -53,7 +53,7 @@ jobs:
           $slimMb = [math]::Round((Get-Item $slimZip).Length / 1MB, 2)
           Write-Host "Platform Tools slimmed: ${rawMb} MB -> ${slimMb} MB"
 
-      - name: Download APKEditor.jar & Apktool.jar
+      - name: Download APKEditor.jar, Apktool.jar & uber-apk-signer.jar
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -72,10 +72,15 @@ jobs:
           if (-not $apkToolAsset) { throw 'Apktool JAR asset not found' }
           Invoke-WebRequest -Uri $apkToolAsset.browser_download_url -OutFile 'dist/tools-jars/apktool.jar' -Headers $headers
 
+          $signerRel = Invoke-RestMethod -Uri 'https://api.github.com/repos/patrickfav/uber-apk-signer/releases/latest' -Headers $headers
+          $signerAsset = $signerRel.assets | Where-Object { $_.name -like '*.jar' } | Select-Object -First 1
+          if (-not $signerAsset) { throw 'uber-apk-signer JAR asset not found' }
+          Invoke-WebRequest -Uri $signerAsset.browser_download_url -OutFile 'dist/tools-jars/uber-apk-signer.jar' -Headers $headers
+
           $toolsZip = 'src/AdbTerminal/Assets/tools.zip'
           Compress-Archive -Path 'dist/tools-jars/*' -DestinationPath $toolsZip -CompressionLevel Optimal -Force
           $toolsMb = [math]::Round((Get-Item $toolsZip).Length / 1MB, 2)
-          Write-Host "Bundled JARs: $($apkEdAsset.name) + $($apkToolAsset.name) -> tools.zip (${toolsMb} MB)"
+          Write-Host "Bundled JARs: $($apkEdAsset.name) + $($apkToolAsset.name) + $($signerAsset.name) -> tools.zip (${toolsMb} MB)"
 
       - name: Restore dependencies
         run: dotnet restore src/AdbTerminal/AdbTerminal.csproj

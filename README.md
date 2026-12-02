@@ -5,13 +5,13 @@ Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Bri
 ## Fitur Utama
 - **Android Platform Tools & JAR Tools Terpisah & Rapi di `Tools/`**:
   - `Tools/platform-tools/` — berisi komponen inti ADB (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`) **di sebelah `ADB-Terminal.exe`** (langsung tersedia di paket ZIP atau diekstrak otomatis saat pertama dijalankan; fallback ke `%LOCALAPPDATA%\ADB-Terminal\Tools\platform-tools` bila folder `.exe` read-only). Cek lokasi aktif lewat `/dev path`.
-  - `Tools/APKEditor.jar` & `Tools/apktool.jar` — disertakan di folder `Tools/` **di sebelah `ADB-Terminal.exe`** (tetap mendukung JAR custom di folder kerja `/cd` atau env `APKEDITOR_JAR`/`APKTOOL_JAR`).
+  - `Tools/APKEditor.jar`, `Tools/apktool.jar`, & `Tools/uber-apk-signer.jar` — disertakan di folder `Tools/` **di sebelah `ADB-Terminal.exe`** (tetap mendukung JAR custom di folder kerja `/cd` atau env `APKEDITOR_JAR`/`APKTOOL_JAR`/`APKSIGNER_JAR`).
 - **Kontrol `Tab` Identik dengan Minecraft (Brigadier)**:
   - Mengetik `/` langsung memunculkan daftar saran & *ghost hint* sesuai item yang dipilih.
   - Menekan `Tab` melengkapi saran tanpa spasi akhir jika kandidat lebih dari satu — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau tekan `Spasi` untuk lanjut ke argumen berikutnya.
   - Jika hanya ada 1 saran cocok, `Tab` melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
 - **Antarmuka Chatbox HUD ala Minecraft**: jendela semi-transparan, `PIN: ON/OFF`, tombol `STOP` saat proses aktif, dan indikator `DEVICES: N`.
-- **25 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/cd`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`, `/apkeditor`, `/apktool`.
+- **26 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/cd`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`, `/apkeditor`, `/apktool`, `/apksigner` (`/sign`).
 - **Struktur Folder Kerja Otomatis di Sebelah `ADB-Terminal.exe`**:
   - **`ADB/`**:
     - **`ADB/Sideload/`** — file `.zip` (ROM/Magisk/GApps) untuk `/sideload`.

@@ -10,7 +10,8 @@ public static class HelpCatalog
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["/adb"] = "/help",
-            ["/set"] = "/gamerule"
+            ["/set"] = "/gamerule",
+            ["/sign"] = "/apksigner"
         };
 
     public static readonly IReadOnlyList<CommandHelpEntry> Entries = new List<CommandHelpEntry>
@@ -392,6 +393,28 @@ public static class HelpCatalog
                 "/apktool if framework-res.apk",
                 "/apktool path"
             }
+        },
+        new()
+        {
+            Command = "/apksigner",
+            Category = "APK Signing (uber-apk-signer.jar)",
+            Usage = "/apksigner <sign|verify|raw|path> <apk|folder> [opsi...]",
+            Desc = "Sign & zipalign APK (debug default atau custom --ks) serta verifikasi signature.",
+            Aliases = new[] { "/sign" },
+            Subs = new()
+            {
+                new("sign <apk|folder>", "Sign & zipalign APK (otomatis cari di Output/Input APK, hasil ke Output APK)"),
+                new("verify <apk|folder>", "Verifikasi signature & zipalign APK (--onlyVerify)"),
+                new("raw <args...>", "Kirim argumen mentah langsung ke uber-apk-signer.jar"),
+                new("path", "Cek lokasi uber-apk-signer.jar, java.exe, dan folder Input/Output APK")
+            },
+            Examples = new[]
+            {
+                "/apksigner sign app.apk",
+                "/sign sign app.apk --ks release.jks --ksAlias mykey",
+                "/apksigner verify app-aligned-debugSigned.apk",
+                "/apksigner path"
+            }
         }
     };
 
@@ -432,7 +455,7 @@ public static class HelpCatalog
         {
             lines.Add(ChatLine.Of(
                 new ChatSegment("[Help] ", ChatColor.Cyan),
-                new ChatSegment("=== BANTUAN LENGKAP PLATFORM TOOLS (ADB), APKEDITOR, APKTOOL & HELP ===", ChatColor.Green)));
+                new ChatSegment("=== BANTUAN LENGKAP PLATFORM TOOLS (ADB), APKEDITOR, APKTOOL, APKSIGNER & HELP ===", ChatColor.Green)));
             foreach (var category in Entries.Select(e => e.Category).Distinct())
             {
                 lines.Add(ChatLine.Single(string.Empty));

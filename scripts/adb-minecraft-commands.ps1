@@ -40,8 +40,9 @@ function script:Write-McError {
 
 # Daftar metadata lengkap untuk /help
 $script:McHelpAliasMap = @{
-    '/adb' = '/help'
-    '/set' = '/gamerule'
+    '/adb'  = '/help'
+    '/set'  = '/gamerule'
+    '/sign' = '/apksigner'
 }
 
 $script:McHelpData = [ordered]@{
@@ -357,6 +358,19 @@ $script:McHelpData = [ordered]@{
             'path'                    = 'Cek lokasi apktool.jar / apktool, java.exe, & folder APK Modding'
         }
         Examples = @('/apktool d app.apk -f', '/apktool b app', '/apktool if framework-res.apk', '/apktool path')
+    }
+    '/apksigner' = @{
+        Category = 'APK & Modding'
+        Usage    = '/apksigner <sign|verify|raw|path> <apk|folder> [opsi...]'
+        Desc     = 'Sign & zipalign APK (debug default atau custom --ks) serta verifikasi signature.'
+        Aliases  = @('/sign')
+        Subs     = [ordered]@{
+            'sign <apk|folder>'   = 'Sign & zipalign APK (baca Output/Input APK, default output ke Output APK)'
+            'verify <apk|folder>' = 'Verifikasi signature & zipalign APK (--onlyVerify)'
+            'raw <args...>'       = 'Kirim argumen mentah langsung ke uber-apk-signer.jar'
+            'path'                = 'Cek lokasi uber-apk-signer.jar, java.exe, & folder Input/Output APK'
+        }
+        Examples = @('/apksigner sign app.apk', '/sign sign app.apk --ks release.jks --ksAlias mykey', '/apksigner verify app-aligned-debugSigned.apk', '/apksigner path')
     }
 }
 
@@ -1150,12 +1164,15 @@ function script:Get-McApkWorkspaceDirs {
 }
 
 function script:Resolve-McWorkspacePath {
-    param([string]$RawPath, [string]$WorkspaceDir)
+    param([string]$RawPath, [string[]]$WorkspaceDirs)
     try {
         $expanded = Resolve-McLocalPath $RawPath
         if (Test-Path -LiteralPath $expanded) { return $expanded }
-        $wsCand = [System.IO.Path]::GetFullPath((Join-Path $WorkspaceDir $RawPath))
-        if (Test-Path -LiteralPath $wsCand) { return $wsCand }
+        foreach ($dir in $WorkspaceDirs) {
+            if (-not $dir) { continue }
+            $wsCand = [System.IO.Path]::GetFullPath((Join-Path $dir $RawPath))
+            if (Test-Path -LiteralPath $wsCand) { return $wsCand }
+        }
         $rootCand = [System.IO.Path]::GetFullPath((Join-Path (Get-McWorkspaceRoot) $RawPath))
         if (Test-Path -LiteralPath $rootCand) { return $rootCand }
     } catch {}
@@ -1303,6 +1320,66 @@ function /apktool {
     } else {
         & $tool.Path @toolArgs
     }
+}
+
+function /apksigner {
+    param(
+        [Parameter(Position = 0)] [string]$Action,
+        [Parameter(ValueFromRemainingArguments = $true)] [string[]]$Rest
+    )
+    if (-not $Action) { Write-McError "Expected subcommand APKSigner (sign, verify, raw, path)" "/apksigner "; return }
+    $act = $Action.ToLower()
+    $jar = Resolve-McJarTool 'APKSIGNER_JAR' @('uber-apk-signer.jar', 'uber-apk-signer*.jar', 'apksigner*.jar')
+    $java = Resolve-McJavaExe
+    $ws = Get-McApkWorkspaceDirs
+
+    if ($act -eq 'path') {
+        Write-McLog "APKSigner     : $(if ($jar) { $jar } else { 'Tidak ditemukan' })" $(if ($jar) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Java runtime  : $(if ($java) { $java } else { 'Tidak ditemukan' })" $(if ($java) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Input APK     : $($ws.InputDir)" 'Gray'
+        Write-McLog "Output APK    : $($ws.OutputDir)" 'Gray'
+        return
+    }
+    if (-not $jar) { Write-McError "uber-apk-signer.jar tidak ditemukan di folder Tools/script atau env APKSIGNER_JAR." "/apksigner $Action"; return }
+    if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apksigner"; return }
+
+    $jarArgs = @('-jar', $jar)
+    $autoOut = $null
+    if ($act -eq 'raw') {
+        if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected argumen untuk '/apksigner raw'" "/apksigner raw "; return }
+        $jarArgs += $Rest
+    } elseif ($act -in @('sign', 'verify')) {
+        if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected file/folder APK untuk '/apksigner $act'" "/apksigner $act "; return }
+        $hasApks = $Rest | Where-Object { $_ -ieq '-a' -or $_ -ieq '--apks' }
+        $hasOut = $Rest | Where-Object { $_ -ieq '-o' -or $_ -ieq '--out' -or $_ -ieq '--overwrite' }
+        $hasResign = $Rest | Where-Object { $_ -ieq '--allowResign' }
+        $hasVerify = $Rest | Where-Object { $_ -ieq '-y' -or $_ -ieq '--onlyVerify' }
+
+        if (-not $hasApks -and -not $Rest[0].StartsWith('-')) {
+            $inp = Resolve-McWorkspacePath $Rest[0] @($ws.OutputDir, $ws.InputDir)
+            $jarArgs += @('-a', $inp)
+            if ($Rest.Count -gt 1) { $jarArgs += $Rest[1..($Rest.Count - 1)] }
+        } else {
+            $jarArgs += $Rest
+        }
+
+        if ($act -eq 'verify') {
+            if (-not $hasVerify) { $jarArgs += '--onlyVerify' }
+        } else {
+            if (-not $hasResign -and -not $hasVerify) { $jarArgs += '--allowResign' }
+            if (-not $hasOut -and -not $hasVerify) {
+                $autoOut = $ws.OutputDir
+                $jarArgs += @('-o', $autoOut)
+            }
+        }
+    } else {
+        Write-McError "Unknown subcommand '$Action'. Pilih: sign, verify, raw, path" "/apksigner $Action"
+        return
+    }
+
+    Write-McLog "Menjalankan APKSigner ($(Split-Path $jar -Leaf))..." 'Cyan'
+    if ($autoOut) { Write-McLog "Output -> $autoOut" 'DarkCyan' }
+    & $java @jarArgs
 }
 
 # --- 10. Custom Chatbox ala Minecraft (/chat, /say) ---
@@ -1654,6 +1731,15 @@ function script:Get-McSuggestions {
                         & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK' $prefix $true @(@{ Path = $apkWs.InputDir; Label = 'APK Modding\Input APK' })
                     } elseif ($arg1 -eq 'b') {
                         & $addWorkspaceAndLocalPathSuggestions $null 'Folder Project' $prefix $false @(@{ Path = $apkWs.DecompiledDir; Label = 'APK Modding\Decompiled APK' })
+                    }
+                }
+                '/apksigner' {
+                    $apkWs = Get-McApkWorkspaceDirs
+                    if ($arg1 -in @('sign', 'verify')) {
+                        & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK / Folder' $prefix $true @(
+                            @{ Path = $apkWs.OutputDir; Label = 'APK Modding\Output APK' },
+                            @{ Path = $apkWs.InputDir;  Label = 'APK Modding\Input APK' }
+                        )
                     }
                 }
             }
@@ -2537,6 +2623,7 @@ function /chat {
 # Alias tambahan
 Set-Alias -Name '/adb' -Value '/help'
 Set-Alias -Name '/set' -Value '/gamerule'
+Set-Alias -Name '/sign' -Value '/apksigner'
 
 # ============================================================================
 # TAB AUTOCOMPLETE ALA MINECRAFT (BRIGADIER COMPLETERS)
@@ -2721,6 +2808,11 @@ Register-McCompleter @('/apktool') 'Action' @{
     d = 'Decode / decompile APK'; b = 'Build / recompile folder ke APK'
     if = 'Install framework-res.apk'; 'empty-framework-dir' = 'Hapus cache framework'
     version = 'Cek versi Apktool'; raw = 'Argumen mentah Apktool'; path = 'Cek lokasi apktool & java'
+}
+
+Register-McCompleter @('/apksigner', '/sign') 'Action' @{
+    sign = 'Sign & zipalign APK'; verify = 'Verifikasi signature & zipalign APK'
+    raw = 'Argumen mentah uber-apk-signer'; path = 'Cek lokasi uber-apk-signer & java'
 }
 
 Register-McCompleter @('/chat') 'Mode' @{

@@ -226,6 +226,10 @@ public sealed class CommandDispatcher
                 await HandleApktoolAsync(tokens.Skip(1).ToList(), emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
+            case "/apksigner":
+                await HandleApkSignerAsync(tokens.Skip(1).ToList(), emit, Err, ct).ConfigureAwait(false);
+                break;
+
             default:
                 Err($"Unknown command '{tokens[0]}'. Ketik '/help' untuk daftar perintah.", rawLine);
                 break;
@@ -981,30 +985,21 @@ public sealed class CommandDispatcher
     {
         var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
         var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
-        try
-        {
-            var expanded = ExpandLocalPath(rawPath);
-            if (File.Exists(expanded)) return expanded;
-
-            foreach (var dir in new[] { adbInstallDir, outDir, inDir, AppContext.BaseDirectory })
-            {
-                var candidate = Path.GetFullPath(Path.Combine(dir, rawPath));
-                if (File.Exists(candidate)) return candidate;
-            }
-        }
-        catch { }
-        return rawPath;
+        return ResolveWithWorkspace(rawPath, adbInstallDir, outDir, inDir);
     }
 
-    private static string ResolveWithWorkspace(string rawPath, string workspaceDir)
+    private static string ResolveWithWorkspace(string rawPath, params string[] workspaceDirs)
     {
         try
         {
             var expanded = ExpandLocalPath(rawPath);
             if (File.Exists(expanded) || Directory.Exists(expanded)) return expanded;
 
-            var wsCandidate = Path.GetFullPath(Path.Combine(workspaceDir, rawPath));
-            if (File.Exists(wsCandidate) || Directory.Exists(wsCandidate)) return wsCandidate;
+            foreach (var dir in workspaceDirs)
+            {
+                var candidate = Path.GetFullPath(Path.Combine(dir, rawPath));
+                if (File.Exists(candidate) || Directory.Exists(candidate)) return candidate;
+            }
 
             var baseCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, rawPath));
             if (File.Exists(baseCandidate) || Directory.Exists(baseCandidate)) return baseCandidate;
@@ -1290,5 +1285,133 @@ public sealed class CommandDispatcher
         {
             await _adb.RunExecutableAsync(toolPath, toolArgs, "[Apktool] Gagal menjalankan apktool.exe.", emit, ct).ConfigureAwait(false);
         }
+    }
+
+    private async Task HandleApkSignerAsync(
+        List<string> args,
+        Action<ChatLine> emit,
+        Action<string, string?> err,
+        CancellationToken ct)
+    {
+        if (args.Count == 0)
+        {
+            err("Expected subcommand APKSigner (sign, verify, raw, path)", "/apksigner ");
+            return;
+        }
+
+        var action = args[0].ToLowerInvariant();
+        var jarPath = AdbRunner.ResolveJarTool("APKSIGNER_JAR", "uber-apk-signer.jar", "uber-apk-signer*.jar", "apksigner*.jar");
+        var javaExe = AdbRunner.ResolveJavaExecutable();
+        var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
+
+        if (action == "path")
+        {
+            emit(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment($"JAR          : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
+            return;
+        }
+
+        if (jarPath is null)
+        {
+            err(
+                $"uber-apk-signer.jar tidak ditemukan. Letakkan di '{AppContext.BaseDirectory}Tools\\' atau set APKSIGNER_JAR.",
+                $"/apksigner {action}");
+            return;
+        }
+
+        if (javaExe is null)
+        {
+            err("java.exe tidak ditemukan di PATH atau JAVA_HOME. Install Java (JRE/JDK) terlebih dahulu.", "/apksigner");
+            return;
+        }
+
+        var jarArgs = new List<string> { "-jar", jarPath };
+        string? autoOut = null;
+
+        if (action == "raw")
+        {
+            if (args.Count < 2)
+            {
+                err("Expected argumen untuk '/apksigner raw <args...>'", "/apksigner raw ");
+                return;
+            }
+            jarArgs.AddRange(args.Skip(1));
+        }
+        else if (action is "sign" or "verify")
+        {
+            if (args.Count < 2)
+            {
+                err($"Expected file/folder APK untuk '/apksigner {action} <apk|folder>'", $"/apksigner {action} ");
+                return;
+            }
+
+            var rest = args.Skip(1).ToList();
+            var hasApksFlag = rest.Any(r => r.Equals("-a", StringComparison.OrdinalIgnoreCase)
+                                         || r.Equals("--apks", StringComparison.OrdinalIgnoreCase));
+            var hasOutOrOverwrite = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase)
+                                               || r.Equals("--out", StringComparison.OrdinalIgnoreCase)
+                                               || r.Equals("--overwrite", StringComparison.OrdinalIgnoreCase));
+            var hasResignFlag = rest.Any(r => r.Equals("--allowResign", StringComparison.OrdinalIgnoreCase));
+            var hasVerifyFlag = rest.Any(r => r.Equals("-y", StringComparison.OrdinalIgnoreCase)
+                                           || r.Equals("--onlyVerify", StringComparison.OrdinalIgnoreCase));
+
+            if (!hasApksFlag && !rest[0].StartsWith('-'))
+            {
+                var inputPath = ResolveWithWorkspace(rest[0], outDir, inDir);
+                jarArgs.Add("-a");
+                jarArgs.Add(inputPath);
+                jarArgs.AddRange(rest.Skip(1));
+            }
+            else
+            {
+                jarArgs.AddRange(rest);
+            }
+
+            if (action == "verify")
+            {
+                if (!hasVerifyFlag) jarArgs.Add("--onlyVerify");
+            }
+            else
+            {
+                if (!hasResignFlag && !hasVerifyFlag) jarArgs.Add("--allowResign");
+                if (!hasOutOrOverwrite && !hasVerifyFlag)
+                {
+                    autoOut = outDir;
+                    jarArgs.Add("-o");
+                    jarArgs.Add(autoOut);
+                }
+            }
+        }
+        else
+        {
+            err($"Unknown subcommand '{action}'. Pilih: sign, verify, raw, path", $"/apksigner {action}");
+            return;
+        }
+
+        emit(ChatLine.Of(
+            new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+            new ChatSegment($"Menjalankan {Path.GetFileName(jarPath)}...", ChatColor.Gray)));
+        if (!string.IsNullOrEmpty(autoOut))
+        {
+            emit(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
+        }
+        await _adb.RunExecutableAsync(
+            javaExe,
+            jarArgs,
+            "[APKSigner] Gagal menjalankan java.exe untuk uber-apk-signer.jar.",
+            emit,
+            ct).ConfigureAwait(false);
     }
 }

@@ -283,6 +283,18 @@ public static class SuggestionEngine
                         }
                         break;
                     }
+                    case "/apksigner":
+                    {
+                        var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
+                        if (arg1 is "sign" or "verify")
+                        {
+                            AddWorkspaceAndLocalPathSuggestions(
+                                "*.apk", "File APK / Folder", prefix, includeFiles: true, AddItem,
+                                (outDir, "APK Modding\\Output APK"),
+                                (inDir, "APK Modding\\Input APK"));
+                        }
+                        break;
+                    }
                 }
             }
             else if (activeIdx == 3)

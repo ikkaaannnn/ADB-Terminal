@@ -65,14 +65,15 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             ChatInput.Focus();
-            var (sourceLabel, edPath, atPath) = await Task.Run(() =>
+            var (sourceLabel, edPath, atPath, sgPath) = await Task.Run(() =>
             {
                 var adbSrc = _adb.AdbSourceLabel;
                 AdbRunner.EnsureToolsExtracted();
                 AdbRunner.EnsureAllWorkspaceFolders();
                 var ed = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
                 var (_, at) = AdbRunner.ResolveApktool();
-                return (adbSrc, ed, at);
+                var sg = AdbRunner.ResolveJarTool("APKSIGNER_JAR", "uber-apk-signer.jar", "uber-apk-signer*.jar", "apksigner*.jar");
+                return (adbSrc, ed, at, sg);
             });
             AppendLine(ChatLine.Of(
                 new ChatSegment("[ADB] ", ChatColor.Green),
@@ -83,6 +84,9 @@ public partial class MainWindow : Window
             AppendLine(ChatLine.Of(
                 new ChatSegment("[Apktool] ", ChatColor.Magenta),
                 new ChatSegment(atPath ?? "Belum ditemukan (/apktool path)", atPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+            AppendLine(ChatLine.Of(
+                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+                new ChatSegment(sgPath ?? "Belum ditemukan (/apksigner path)", sgPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
             await RefreshDeviceCountAsync();
             _deviceTimer.Start();
         };
