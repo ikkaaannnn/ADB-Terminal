@@ -110,8 +110,9 @@ jobs:
           foreach ($dir in @('win-x64-lite', 'win-x64-standalone')) {
             Copy-Item README.md "dist/$dir/" -Force
             Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
-            Copy-Item -Recurse "dist/tools-slim" "dist/$dir/platform-tools" -Force
-            Copy-Item -Recurse "dist/tools-jars" "dist/$dir/tools" -Force
+            New-Item -ItemType Directory -Force -Path "dist/$dir/Tools" | Out-Null
+            Copy-Item -Recurse "dist/tools-slim" "dist/$dir/Tools/platform-tools" -Force
+            Copy-Item "dist/tools-jars/*" "dist/$dir/Tools/" -Force
             Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -CompressionLevel Optimal -Force
           }
 

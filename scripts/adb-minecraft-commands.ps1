@@ -210,12 +210,12 @@ $script:McHelpData = [ordered]@{
     '/screen' = @{
         Category = 'Layar & Input'
         Usage    = '/screen <res|dpi|ss|rec> [val]'
-        Desc     = 'Atur resolusi/DPI, ambil screenshot ke Desktop, atau rekam layar.'
+        Desc     = 'Atur resolusi/DPI, ambil screenshot ke ADB\Screenshot, atau rekam layar.'
         Aliases  = @()
         Subs     = [ordered]@{
             'res [WxH|reset]'   = 'Cek atau ubah resolusi layar (wm size)'
             'dpi [nilai|reset]' = 'Cek atau ubah kerapatan DPI layar (wm density)'
-            'ss'                = 'Ambil screenshot PNG langsung ke Desktop PC'
+            'ss'                = 'Ambil screenshot PNG langsung ke folder ADB\Screenshot'
             'rec [nama.mp4]'    = 'Rekam layar ke /sdcard/<nama.mp4> (Ctrl+C untuk stop)'
         }
         Examples = @('/screen ss', '/screen res 1080x2400', '/screen dpi 420', '/screen rec demo.mp4')
@@ -242,12 +242,12 @@ $script:McHelpData = [ordered]@{
         Desc     = 'Transfer file PC <-> perangkat dan kelola isi penyimpanan.'
         Aliases  = @()
         Subs     = [ordered]@{
-            'push <src> <dst>' = 'Kirim file/folder dari PC ke perangkat'
-            'pull <src> [dst]' = 'Ambil file/folder dari perangkat ke PC (default folder aktif)'
+            'push <src> <dst>' = 'Kirim file/folder dari PC ke perangkat (otomatis cari di ADB\Push)'
+            'pull <src> [dst]' = 'Ambil file/folder dari perangkat ke PC (default folder ADB\Pull)'
             'ls [path]'        = 'Lihat isi direktori perangkat (default /sdcard/)'
             'rm <path>'        = 'Hapus file atau folder secara rekursif di perangkat (rm -rf)'
         }
-        Examples = @('/file ls /sdcard/Download', '/file push rom.zip /sdcard/', '/file pull /sdcard/adb_rec.mp4 .')
+        Examples = @('/file ls /sdcard/Download', '/file push rom.zip /sdcard/', '/file pull /sdcard/adb_rec.mp4')
     }
     '/cd' = @{
         Category = 'File & Storage'
@@ -301,13 +301,13 @@ $script:McHelpData = [ordered]@{
     '/sideload' = @{
         Category = 'TWRP & Sideload'
         Usage    = '/sideload <file.zip|folder>'
-        Desc     = 'Flash paket ZIP (ROM/Magisk/GApps) melalui ADB Sideload (mendukung path folder).'
+        Desc     = 'Flash paket ZIP (ROM/Magisk/GApps) lewat ADB Sideload (otomatis cari di ADB\Sideload).'
         Aliases  = @()
         Subs     = [ordered]@{
-            '<file.zip>' = 'Path file ZIP (Tab autocomplete mendukung browse subfolder)'
+            '<file.zip>' = 'Path/nama file ZIP (otomatis cari di ADB\Sideload + Tab autocomplete)'
             '<folder>'   = 'Isi path folder: otomatis flash jika ada 1 ZIP, atau tampilkan daftar ZIP'
         }
-        Examples = @('/sideload rom\lineage.zip', '/sideload D:\ROMs', '/sideload "My ROMs\Magisk.zip"')
+        Examples = @('/sideload rom.zip', '/sideload D:\ROMs', '/sideload "ADB\Sideload\Magisk.zip"')
     }
     '/twrp' = @{
         Category = 'TWRP & Sideload'
@@ -328,35 +328,35 @@ $script:McHelpData = [ordered]@{
     '/apkeditor' = @{
         Category = 'APK & Modding'
         Usage    = '/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]'
-        Desc     = 'Decompile, build, merge split APK/XAPK/APKM, protect, & refactor lewat APKEditor.jar.'
+        Desc     = 'Decompile, build, merge split APK/XAPK/APKM, protect, & refactor (APK Modding).'
         Aliases  = @()
         Subs     = [ordered]@{
-            'd <apk> [-o <dir>]'          = 'Decompile APK ke folder source/XML'
-            'b <dir> [-o <apk>]'          = 'Build kembali folder project menjadi APK'
-            'm <dir|xapk|apkm> [-o <apk>]'= 'Merge split APK / XAPK / APKM / APKS menjadi single APK'
-            'p <apk> [-o <apk>]'          = 'Protect / obfuscate file APK'
-            'x <apk> [-o <apk>]'          = 'Refactor resource & nama pada APK'
+            'd <apk> [-o <dir>]'          = 'Decompile APK (baca Input APK, default output ke Decompiled APK)'
+            'b <dir> [-o <apk>]'          = 'Build folder project (baca Decompiled APK, default output ke Output APK)'
+            'm <dir|xapk|apkm> [-o <apk>]'= 'Merge split APK / XAPK / APKM / APKS ke Output APK'
+            'p <apk> [-o <apk>]'          = 'Protect / obfuscate file APK ke Output APK'
+            'x <apk> [-o <apk>]'          = 'Refactor resource & nama APK ke Output APK'
             'info <apk>'                  = 'Tampilkan informasi detail APK'
             'raw <args...>'               = 'Kirim argumen mentah langsung ke APKEditor.jar'
-            'path'                        = 'Cek lokasi APKEditor.jar dan java.exe yang aktif'
+            'path'                        = 'Cek lokasi APKEditor.jar, java.exe, & folder APK Modding'
         }
-        Examples = @('/apkeditor d app.apk -o out_src', '/apkeditor b out_src -o modded.apk', '/apkeditor m app.xapk -o merged.apk', '/apkeditor path')
+        Examples = @('/apkeditor d app.apk', '/apkeditor b app', '/apkeditor m "APK Modding\Input APK\app.xapk"', '/apkeditor path')
     }
     '/apktool' = @{
         Category = 'APK & Modding'
         Usage    = '/apktool <d|b|if|empty-framework-dir|version|raw|path> [args...]'
-        Desc     = 'Decode, rebuild, dan kelola framework APK menggunakan Apktool.'
+        Desc     = 'Decode & rebuild APK lewat Apktool (APK Modding).'
         Aliases  = @()
         Subs     = [ordered]@{
-            'd <apk> [-o <dir>] [-f]' = 'Decode / decompile APK ke folder smali & res'
-            'b <dir> [-o <apk>]'      = 'Build / recompile folder project kembali menjadi APK'
+            'd <apk> [-o <dir>] [-f]' = 'Decode APK (baca Input APK, default output ke Decompiled APK)'
+            'b <dir> [-o <apk>]'      = 'Build folder project (baca Decompiled APK, default output ke Output APK)'
             'if <framework.apk>'      = 'Install framework-res.apk ke cache Apktool'
             'empty-framework-dir'     = 'Hapus cache framework Apktool'
             'version'                 = 'Tampilkan versi Apktool'
             'raw <args...>'           = 'Kirim argumen mentah langsung ke Apktool'
-            'path'                    = 'Cek lokasi apktool.jar / apktool dan java.exe yang aktif'
+            'path'                    = 'Cek lokasi apktool.jar / apktool, java.exe, & folder APK Modding'
         }
-        Examples = @('/apktool d app.apk -f -o app_src', '/apktool b app_src -o rebuilt.apk', '/apktool if framework-res.apk', '/apktool path')
+        Examples = @('/apktool d app.apk -f', '/apktool b app', '/apktool if framework-res.apk', '/apktool path')
     }
 }
 
@@ -613,17 +613,19 @@ function /app {
     switch ($Action.ToLower()) {
         'install' {
             if (-not $Arg1) { Write-McError "Expected file APK" "/app install "; return }
-            Invoke-McAdb @('install', '-r', $Arg1)
+            $apk = Resolve-McApkInstallPath $Arg1
+            Invoke-McAdb @('install', '-r', $apk)
         }
         'downgrade' {
             if (-not $Arg1) { Write-McError "Expected file APK" "/app downgrade "; return }
-            Invoke-McAdb @('install', '-r', '-d', $Arg1)
+            $apk = Resolve-McApkInstallPath $Arg1
+            Invoke-McAdb @('install', '-r', '-d', $apk)
         }
         'multi' {
             $apks = @()
-            if ($Arg1) { $apks += $Arg1 }
-            if ($Arg2) { $apks += $Arg2 }
-            if ($Rest) { $apks += $Rest }
+            if ($Arg1) { $apks += (Resolve-McApkInstallPath $Arg1) }
+            if ($Arg2) { $apks += (Resolve-McApkInstallPath $Arg2) }
+            if ($Rest) { foreach ($r in $Rest) { $apks += (Resolve-McApkInstallPath $r) } }
             if ($apks.Count -eq 0) { Write-McError "Expected daftar file APK" "/app multi "; return }
             Invoke-McAdb (@('install-multiple') + $apks)
         }
@@ -754,8 +756,9 @@ function /screen {
             else { Invoke-McAdb @('shell', 'wm', 'density') }
         }
         'ss' {
+            $ssDir = (Get-McAdbWorkspaceDirs).ScreenshotDir
             $suffix = if ($script:McAdbTarget) { "_$($script:McAdbTarget -replace '[:\\/*?<>|]', '_')" } else { "" }
-            $file = "$HOME\Desktop\ss_$(Get-Date -Format 'yyyyMMdd_HHmmss')$suffix.png"
+            $file = Join-Path $ssDir "ss_$(Get-Date -Format 'yyyyMMdd_HHmmss')$suffix.png"
             $targetArg = if ($script:McAdbTarget) { "-s $($script:McAdbTarget) " } else { "" }
             cmd /c "adb ${targetArg}exec-out screencap -p > `"$file`""
             Write-McLog "Screenshot tersimpan: $file" 'Green'
@@ -820,11 +823,12 @@ function /file {
     switch ($Action.ToLower()) {
         'push' {
             if (-not $Arg1 -or -not $Arg2) { Write-McError "Expected <src> <dst>" "/file push $Arg1 $Arg2"; return }
-            Invoke-McAdb @('push', $Arg1, $Arg2)
+            $src = Resolve-McWorkspacePath $Arg1 (Get-McAdbWorkspaceDirs).PushDir
+            Invoke-McAdb @('push', $src, $Arg2)
         }
         'pull' {
             if (-not $Arg1) { Write-McError "Expected <src> [dst]" "/file pull "; return }
-            $dst = if ($Arg2) { $Arg2 } else { '.' }
+            $dst = if ($Arg2) { $Arg2 } else { (Get-McAdbWorkspaceDirs).PullDir }
             Invoke-McAdb @('pull', $Arg1, $dst)
         }
         'ls' {
@@ -976,7 +980,7 @@ function /sideload {
     $raw = if ($ZipOrFolder) { ($ZipOrFolder -join ' ').Trim() } else { '' }
     if (-not $raw) { Write-McError "Expected file ZIP atau folder berisi ZIP" "/sideload "; return }
 
-    $resolved = try { Resolve-McLocalPath $raw } catch { $raw }
+    $resolved = Resolve-McWorkspacePath $raw (Get-McAdbWorkspaceDirs).SideloadDir
     if (Test-Path -LiteralPath $resolved -PathType Container) {
         $zips = @(Get-ChildItem -LiteralPath $resolved -Filter '*.zip' -File -ErrorAction SilentlyContinue | Sort-Object Name)
         if ($zips.Count -eq 0) {
@@ -1067,10 +1071,14 @@ function script:Resolve-McJarTool {
         $clean = $envVal.Trim('"')
         if (Test-Path -LiteralPath $clean -PathType Leaf) { return $clean }
     }
+    $wsRoot = Get-McWorkspaceRoot
     $dirs = @(
         (Get-Location).Path,
+        (Join-Path $wsRoot 'Tools'),
+        $wsRoot,
         $PSScriptRoot,
-        (Join-Path $PSScriptRoot 'tools'),
+        (Join-Path $wsRoot 'tools'),
+        (Join-Path $env:LOCALAPPDATA 'ADB-Terminal\Tools'),
         (Join-Path $env:LOCALAPPDATA 'ADB-Terminal\tools')
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
     foreach ($d in $dirs) {
@@ -1098,16 +1106,46 @@ function script:Resolve-McApktool {
     return $null
 }
 
-function script:Get-McApkWorkspaceDirs {
-    $root = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-    $inDir = Join-Path $root 'Input APK'
-    $outDir = Join-Path $root 'Output APK'
-    $decDir = Join-Path $root 'Decompiled APK'
-    foreach ($d in @($inDir, $outDir, $decDir)) {
+function script:Get-McWorkspaceRoot {
+    if ($PSScriptRoot) {
+        $parent = Split-Path -Parent $PSScriptRoot
+        if ((Split-Path -Leaf $PSScriptRoot) -ieq 'scripts' -and $parent -and (
+            (Test-Path -LiteralPath (Join-Path $parent 'ADB-Terminal.exe') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $parent 'Tools') -PathType Container)
+        )) {
+            return $parent
+        }
+        return $PSScriptRoot
+    }
+    return (Get-Location).Path
+}
+
+function script:Ensure-McDirs {
+    param([string[]]$Paths)
+    foreach ($d in $Paths) {
         if (-not (Test-Path -LiteralPath $d -PathType Container)) {
             New-Item -ItemType Directory -Force -Path $d -ErrorAction SilentlyContinue | Out-Null
         }
     }
+}
+
+function script:Get-McAdbWorkspaceDirs {
+    $base = Join-Path (Get-McWorkspaceRoot) 'ADB'
+    $slDir = Join-Path $base 'Sideload'
+    $inDir = Join-Path $base 'Install'
+    $pushDir = Join-Path $base 'Push'
+    $pullDir = Join-Path $base 'Pull'
+    $ssDir = Join-Path $base 'Screenshot'
+    Ensure-McDirs @($slDir, $inDir, $pushDir, $pullDir, $ssDir)
+    return [pscustomobject]@{ SideloadDir = $slDir; InstallDir = $inDir; PushDir = $pushDir; PullDir = $pullDir; ScreenshotDir = $ssDir }
+}
+
+function script:Get-McApkWorkspaceDirs {
+    $base = Join-Path (Get-McWorkspaceRoot) 'APK Modding'
+    $inDir = Join-Path $base 'Input APK'
+    $outDir = Join-Path $base 'Output APK'
+    $decDir = Join-Path $base 'Decompiled APK'
+    Ensure-McDirs @($inDir, $outDir, $decDir)
     return [pscustomobject]@{ InputDir = $inDir; OutputDir = $outDir; DecompiledDir = $decDir }
 }
 
@@ -1118,6 +1156,23 @@ function script:Resolve-McWorkspacePath {
         if (Test-Path -LiteralPath $expanded) { return $expanded }
         $wsCand = [System.IO.Path]::GetFullPath((Join-Path $WorkspaceDir $RawPath))
         if (Test-Path -LiteralPath $wsCand) { return $wsCand }
+        $rootCand = [System.IO.Path]::GetFullPath((Join-Path (Get-McWorkspaceRoot) $RawPath))
+        if (Test-Path -LiteralPath $rootCand) { return $rootCand }
+    } catch {}
+    return $RawPath
+}
+
+function script:Resolve-McApkInstallPath {
+    param([string]$RawPath)
+    $adbIn = (Get-McAdbWorkspaceDirs).InstallDir
+    $apkWs = Get-McApkWorkspaceDirs
+    try {
+        $expanded = Resolve-McLocalPath $RawPath
+        if (Test-Path -LiteralPath $expanded -PathType Leaf) { return $expanded }
+        foreach ($d in @($adbIn, $apkWs.OutputDir, $apkWs.InputDir, (Get-McWorkspaceRoot))) {
+            $cand = [System.IO.Path]::GetFullPath((Join-Path $d $RawPath))
+            if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
+        }
     } catch {}
     return $RawPath
 }
@@ -1141,7 +1196,7 @@ function /apkeditor {
         Write-McLog "Output APK    : $($ws.OutputDir)" 'Gray'
         return
     }
-    if (-not $jar) { Write-McError "APKEditor.jar tidak ditemukan di folder aktif/script/tools atau env APKEDITOR_JAR." "/apkeditor $Action"; return }
+    if (-not $jar) { Write-McError "APKEditor.jar tidak ditemukan di folder Tools/script atau env APKEDITOR_JAR." "/apkeditor $Action"; return }
     if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apkeditor"; return }
 
     $jarArgs = @('-jar', $jar)
@@ -1354,7 +1409,7 @@ function script:Get-McSuggestions {
     }
 
     $addLocalPathSuggestions = {
-        param([string]$FilePattern, [string]$FileTip, [string]$RawToken, [bool]$IncludeFiles)
+        param([string]$FilePattern, [string]$FileTip, [string]$RawToken, [bool]$IncludeFiles, [scriptblock]$EmitFn = $addItem)
         try {
             $quoteChar = if ($RawToken.Length -gt 0 -and ($RawToken[0] -eq '"' -or $RawToken[0] -eq "'")) { $RawToken[0] } else { $null }
             $unquoted = if ($quoteChar) { $RawToken.Substring(1) } else { $RawToken }
@@ -1377,7 +1432,11 @@ function script:Get-McSuggestions {
                 if ($exp -eq '~' -or $exp -like '~/*' -or $exp -like '~\*') {
                     $exp = if ($exp.Length -eq 1) { $HOME } else { Join-Path $HOME $exp.Substring(2) }
                 }
-                if ([System.IO.Path]::IsPathRooted($exp)) { $exp } else { [System.IO.Path]::GetFullPath((Join-Path $cwd $exp)) }
+                if ([System.IO.Path]::IsPathRooted($exp)) { $exp } else {
+                    $cwdCand = [System.IO.Path]::GetFullPath((Join-Path $cwd $exp))
+                    if (Test-Path -LiteralPath $cwdCand -PathType Container) { $cwdCand }
+                    else { [System.IO.Path]::GetFullPath((Join-Path (Get-McWorkspaceRoot) $exp)) }
+                }
             }
 
             if (-not (Test-Path -LiteralPath $searchDir -PathType Container)) { return }
@@ -1397,7 +1456,7 @@ function script:Get-McSuggestions {
                     if ($_.Name.StartsWith('.')) { return }
                     if ($_.Name -like "$namePrefix*") {
                         $cand = "$dirPart$($_.Name)\"
-                        & $addItem (& $formatInsert $cand $true) 'Folder (Tab untuk buka isi)'
+                        & $EmitFn (& $formatInsert $cand $true) 'Folder (Tab untuk buka isi)'
                     }
                 }
 
@@ -1409,11 +1468,61 @@ function script:Get-McSuggestions {
                 $files | ForEach-Object {
                     if ($_.Name -like "$namePrefix*") {
                         $cand = "$dirPart$($_.Name)"
-                        & $addItem (& $formatInsert $cand $false) $FileTip
+                        & $EmitFn (& $formatInsert $cand $false) $FileTip
                     }
                 }
             }
         } catch {}
+    }
+
+    $addWorkspaceAndLocalPathSuggestions = {
+        param([string]$FilePattern, [string]$FileTip, [string]$RawToken, [bool]$IncludeFiles, [object[]]$WorkspaceDirs)
+        $seen = @{}
+        $addUnique = {
+            param([string]$Insert, [string]$Tip)
+            if (-not $seen.ContainsKey($Insert)) {
+                $seen[$Insert] = $true
+                & $addItem $Insert $Tip
+            }
+        }
+        $formatWs = {
+            param([string]$Label, [string]$ItemName, [bool]$TrailingSlash)
+            $comb = if ($TrailingSlash) { "$Label\$ItemName\" } else { "$Label\$ItemName" }
+            if ($comb.Contains(' ')) { return "`"$comb`"" }
+            return $comb
+        }
+
+        if ($RawToken -notmatch '[\\/:]') {
+            $cleanPrefix = $RawToken.TrimStart('"', "'")
+            foreach ($wsEntry in $WorkspaceDirs) {
+                $wsPath = $wsEntry.Path
+                $wsLabel = $wsEntry.Label
+                if (-not $wsPath -or -not (Test-Path -LiteralPath $wsPath -PathType Container)) { continue }
+                try {
+                    if ($IncludeFiles -and $FilePattern) {
+                        $patterns = $FilePattern -split ';' | Where-Object { $_ }
+                        $files = $patterns | ForEach-Object {
+                            Get-ChildItem -LiteralPath $wsPath -Filter $_.Trim() -File -ErrorAction SilentlyContinue
+                        } | Sort-Object Name -Unique
+                        foreach ($f in $files) {
+                            if ($f.Name -like "$cleanPrefix*") {
+                                & $addUnique (& $formatWs $wsLabel $f.Name $false) $wsLabel
+                            }
+                        }
+                    }
+                    Get-ChildItem -LiteralPath $wsPath -Directory -ErrorAction SilentlyContinue |
+                        Sort-Object Name |
+                        ForEach-Object {
+                            if ($_.Name.StartsWith('.')) { return }
+                            if ($_.Name -like "$cleanPrefix*") {
+                                & $addUnique (& $formatWs $wsLabel $_.Name $IncludeFiles) $wsLabel
+                            }
+                        }
+                } catch {}
+            }
+        }
+
+        & $addLocalPathSuggestions $FilePattern $FileTip $RawToken $IncludeFiles $addUnique
     }
 
     if ($activeIdx -eq 0) {
@@ -1423,10 +1532,19 @@ function script:Get-McSuggestions {
         if ($activeIdx -eq 1) {
             switch ($cmd) {
                 '/install' {
-                    & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                    $adbWs = Get-McAdbWorkspaceDirs
+                    $apkWs = Get-McApkWorkspaceDirs
+                    & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK' $prefix $true @(
+                        @{ Path = $adbWs.InstallDir; Label = 'ADB\Install' },
+                        @{ Path = $apkWs.OutputDir;  Label = 'APK Modding\Output APK' },
+                        @{ Path = $apkWs.InputDir;   Label = 'APK Modding\Input APK' }
+                    )
                 }
                 '/sideload' {
-                    & $addLocalPathSuggestions '*.zip' 'Paket Flashable ZIP' $prefix $true
+                    $adbWs = Get-McAdbWorkspaceDirs
+                    & $addWorkspaceAndLocalPathSuggestions '*.zip' 'Paket Flashable ZIP' $prefix $true @(
+                        @{ Path = $adbWs.SideloadDir; Label = 'ADB\Sideload' }
+                    )
                 }
                 '/cd' {
                     & $addLocalPathSuggestions $null 'Folder' $prefix $false
@@ -1477,7 +1595,13 @@ function script:Get-McSuggestions {
                 }
                 '/app' {
                     if ($arg1 -in @('install', 'downgrade', 'multi')) {
-                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                        $adbWs = Get-McAdbWorkspaceDirs
+                        $apkWs = Get-McApkWorkspaceDirs
+                        & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK' $prefix $true @(
+                            @{ Path = $adbWs.InstallDir; Label = 'ADB\Install' },
+                            @{ Path = $apkWs.OutputDir;  Label = 'APK Modding\Output APK' },
+                            @{ Path = $apkWs.InputDir;   Label = 'APK Modding\Input APK' }
+                        )
                     } elseif ($arg1 -eq 'list') {
                         foreach ($sc in @('all', '3rd', 'system')) {
                             if ($sc -like "$prefix*") { & $addItem $sc "Filter paket: $sc" }
@@ -1488,7 +1612,10 @@ function script:Get-McSuggestions {
                 }
                 '/file' {
                     if ($arg1 -eq 'push') {
-                        & $addLocalPathSuggestions '*' 'File lokal' $prefix $true
+                        $adbWs = Get-McAdbWorkspaceDirs
+                        & $addWorkspaceAndLocalPathSuggestions '*' 'File lokal' $prefix $true @(
+                            @{ Path = $adbWs.PushDir; Label = 'ADB\Push' }
+                        )
                     }
                 }
                 '/input' {
@@ -1512,19 +1639,21 @@ function script:Get-McSuggestions {
                     }
                 }
                 '/apkeditor' {
+                    $apkWs = Get-McApkWorkspaceDirs
                     if ($arg1 -in @('d', 'p', 'x', 'info')) {
-                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                        & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK' $prefix $true @(@{ Path = $apkWs.InputDir; Label = 'APK Modding\Input APK' })
                     } elseif ($arg1 -eq 'm') {
-                        & $addLocalPathSuggestions '*.xapk;*.apkm;*.apks;*.zip;*.apk' 'Split APK / Archive' $prefix $true
+                        & $addWorkspaceAndLocalPathSuggestions '*.xapk;*.apkm;*.apks;*.zip;*.apk' 'Split APK / Archive' $prefix $true @(@{ Path = $apkWs.InputDir; Label = 'APK Modding\Input APK' })
                     } elseif ($arg1 -eq 'b') {
-                        & $addLocalPathSuggestions $null 'Folder Project' $prefix $false
+                        & $addWorkspaceAndLocalPathSuggestions $null 'Folder Project' $prefix $false @(@{ Path = $apkWs.DecompiledDir; Label = 'APK Modding\Decompiled APK' })
                     }
                 }
                 '/apktool' {
+                    $apkWs = Get-McApkWorkspaceDirs
                     if ($arg1 -in @('d', 'if')) {
-                        & $addLocalPathSuggestions '*.apk' 'File APK' $prefix $true
+                        & $addWorkspaceAndLocalPathSuggestions '*.apk' 'File APK' $prefix $true @(@{ Path = $apkWs.InputDir; Label = 'APK Modding\Input APK' })
                     } elseif ($arg1 -eq 'b') {
-                        & $addLocalPathSuggestions $null 'Folder Project' $prefix $false
+                        & $addWorkspaceAndLocalPathSuggestions $null 'Folder Project' $prefix $false @(@{ Path = $apkWs.DecompiledDir; Label = 'APK Modding\Decompiled APK' })
                     }
                 }
             }
@@ -2448,7 +2577,7 @@ Register-McCompleter @('/stats') 'Metric' @{
 }
 Register-McCompleter @('/screen') 'Action' @{
     res = 'Cek/ubah resolusi layar'; dpi = 'Cek/ubah kerapatan DPI'
-    ss = 'Ambil screenshot ke Desktop'; rec = 'Rekam layar ke /sdcard/'
+    ss = 'Ambil screenshot ke ADB\Screenshot'; rec = 'Rekam layar ke /sdcard/'
 }
 Register-McCompleter @('/input') 'Action' @{
     tap = 'Ketuk koordinat <x> <y>'; swipe = 'Geser <x1> <y1> <x2> <y2> [ms]'

@@ -93,15 +93,23 @@ public static class SuggestionEngine
                 {
                     case "/install":
                     {
+                        var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
                         var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
                         AddWorkspaceAndLocalPathSuggestions(
                             "*.apk", "File APK", prefix, includeFiles: true, AddItem,
-                            (outDir, "Output APK"), (inDir, "Input APK"));
+                            (adbInstallDir, "ADB\\Install"),
+                            (outDir, "APK Modding\\Output APK"),
+                            (inDir, "APK Modding\\Input APK"));
                         break;
                     }
                     case "/sideload":
-                        AddLocalPathSuggestions("*.zip", "Paket Flashable ZIP", prefix, includeFiles: true, AddItem);
+                    {
+                        var slDir = AdbRunner.GetAdbWorkspaceDirs().SideloadDir;
+                        AddWorkspaceAndLocalPathSuggestions(
+                            "*.zip", "Paket Flashable ZIP", prefix, includeFiles: true, AddItem,
+                            (slDir, "ADB\\Sideload"));
                         break;
+                    }
                     case "/cd":
                         AddLocalPathSuggestions(null, "Folder", prefix, includeFiles: false, AddItem);
                         break;
@@ -173,10 +181,13 @@ public static class SuggestionEngine
                     case "/app":
                         if (arg1 is "install" or "downgrade" or "multi")
                         {
+                            var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
                             var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
                             AddWorkspaceAndLocalPathSuggestions(
                                 "*.apk", "File APK", prefix, includeFiles: true, AddItem,
-                                (outDir, "Output APK"), (inDir, "Input APK"));
+                                (adbInstallDir, "ADB\\Install"),
+                                (outDir, "APK Modding\\Output APK"),
+                                (inDir, "APK Modding\\Input APK"));
                         }
                         else if (arg1 == "list")
                         {
@@ -196,7 +207,10 @@ public static class SuggestionEngine
                     case "/file":
                         if (arg1 == "push")
                         {
-                            AddLocalPathSuggestions("*", "File lokal", prefix, includeFiles: true, AddItem);
+                            var pushDir = AdbRunner.GetAdbWorkspaceDirs().PushDir;
+                            AddWorkspaceAndLocalPathSuggestions(
+                                "*", "File lokal", prefix, includeFiles: true, AddItem,
+                                (pushDir, "ADB\\Push"));
                         }
                         break;
                     case "/input":
@@ -244,15 +258,15 @@ public static class SuggestionEngine
                         var (inDir, _, decDir) = AdbRunner.GetApkWorkspaceDirs();
                         if (arg1 is "d" or "p" or "x" or "info")
                         {
-                            AddWorkspaceAndLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem, (inDir, "Input APK"));
+                            AddWorkspaceAndLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem, (inDir, "APK Modding\\Input APK"));
                         }
                         else if (arg1 == "m")
                         {
-                            AddWorkspaceAndLocalPathSuggestions("*.xapk;*.apkm;*.apks;*.zip;*.apk", "Split APK / Archive", prefix, includeFiles: true, AddItem, (inDir, "Input APK"));
+                            AddWorkspaceAndLocalPathSuggestions("*.xapk;*.apkm;*.apks;*.zip;*.apk", "Split APK / Archive", prefix, includeFiles: true, AddItem, (inDir, "APK Modding\\Input APK"));
                         }
                         else if (arg1 == "b")
                         {
-                            AddWorkspaceAndLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem, (decDir, "Decompiled APK"));
+                            AddWorkspaceAndLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem, (decDir, "APK Modding\\Decompiled APK"));
                         }
                         break;
                     }
@@ -261,11 +275,11 @@ public static class SuggestionEngine
                         var (inDir, _, decDir) = AdbRunner.GetApkWorkspaceDirs();
                         if (arg1 is "d" or "if")
                         {
-                            AddWorkspaceAndLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem, (inDir, "Input APK"));
+                            AddWorkspaceAndLocalPathSuggestions("*.apk", "File APK", prefix, includeFiles: true, AddItem, (inDir, "APK Modding\\Input APK"));
                         }
                         else if (arg1 == "b")
                         {
-                            AddWorkspaceAndLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem, (decDir, "Decompiled APK"));
+                            AddWorkspaceAndLocalPathSuggestions(null, "Folder Project", prefix, includeFiles: false, AddItem, (decDir, "APK Modding\\Decompiled APK"));
                         }
                         break;
                     }
@@ -343,6 +357,12 @@ public static class SuggestionEngine
             if (seen.Add(insert)) addItem(insert, tip);
         }
 
+        static string FormatCandidate(string label, string itemName, bool trailingSlash)
+        {
+            var combined = trailingSlash ? $"{label}\\{itemName}\\" : $"{label}\\{itemName}";
+            return combined.Contains(' ') ? $"\"{combined}\"" : combined;
+        }
+
         if (!rawToken.Contains('\\') && !rawToken.Contains('/') && !rawToken.Contains(':'))
         {
             var cleanPrefix = rawToken.TrimStart('"', '\'');
@@ -363,7 +383,7 @@ public static class SuggestionEngine
                         {
                             var name = Path.GetFileName(f);
                             if (!name.StartsWith(cleanPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                            AddUnique($"\"{wsLabel}\\{name}\"", wsLabel);
+                            AddUnique(FormatCandidate(wsLabel, name, trailingSlash: false), wsLabel);
                         }
                     }
 
@@ -372,8 +392,7 @@ public static class SuggestionEngine
                         var dirName = Path.GetFileName(d);
                         if (string.IsNullOrEmpty(dirName) || dirName.StartsWith('.')) continue;
                         if (!dirName.StartsWith(cleanPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                        var candidate = includeFiles ? $"\"{wsLabel}\\{dirName}\\" : $"\"{wsLabel}\\{dirName}\"";
-                        AddUnique(candidate, wsLabel);
+                        AddUnique(FormatCandidate(wsLabel, dirName, trailingSlash: includeFiles), wsLabel);
                     }
                 }
                 catch { }

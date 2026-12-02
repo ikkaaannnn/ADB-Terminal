@@ -80,10 +80,11 @@ public sealed class AdbRunner
                 return _resolvedAdbPath;
             }
 
-            // 1. Cek folder platform-tools tepat di sebelah aplikasi
+            // 1. Cek folder Tools\platform-tools (atau legacy platform-tools) di sebelah aplikasi
             var baseDir = AppContext.BaseDirectory;
             var adjacentCandidates = new[]
             {
+                Path.Combine(baseDir, "Tools", "platform-tools", "adb.exe"),
                 Path.Combine(baseDir, "platform-tools", "adb.exe"),
                 Path.Combine(baseDir, "adb.exe")
             };
@@ -127,7 +128,7 @@ public sealed class AdbRunner
 
     private static string? TryExtractEmbeddedPlatformTools()
     {
-        var dir = TryExtractEmbeddedBundle(EmbeddedPlatformToolsResource, "platform-tools", "adb.exe");
+        var dir = TryExtractEmbeddedBundle(EmbeddedPlatformToolsResource, Path.Combine("Tools", "platform-tools"), "adb.exe");
         if (string.IsNullOrEmpty(dir)) return null;
         var adb = Path.Combine(dir, "adb.exe");
         return File.Exists(adb) ? adb : null;
@@ -139,7 +140,7 @@ public sealed class AdbRunner
         {
             if (_toolsExtracted) return;
             _toolsExtracted = true;
-            TryExtractEmbeddedBundle(EmbeddedToolsResource, "tools", "APKEditor.jar");
+            TryExtractEmbeddedBundle(EmbeddedToolsResource, "Tools", "APKEditor.jar");
         }
     }
 
@@ -206,7 +207,8 @@ public sealed class AdbRunner
             Directory.CreateDirectory(targetRoot);
 
             zipStream.Position = 0;
-            var folderPrefix = folderName + Path.DirectorySeparatorChar;
+            var fullPrefix = folderName + Path.DirectorySeparatorChar;
+            var leafPrefix = Path.GetFileName(folderName) + Path.DirectorySeparatorChar;
             using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true))
             {
                 foreach (var entry in archive.Entries)
@@ -214,9 +216,13 @@ public sealed class AdbRunner
                     if (string.IsNullOrEmpty(entry.Name)) continue;
 
                     var relPath = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                    if (relPath.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                    if (relPath.StartsWith(fullPrefix, StringComparison.OrdinalIgnoreCase))
                     {
-                        relPath = relPath[folderPrefix.Length..];
+                        relPath = relPath[fullPrefix.Length..];
+                    }
+                    else if (relPath.StartsWith(leafPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        relPath = relPath[leafPrefix.Length..];
                     }
                     if (string.IsNullOrWhiteSpace(relPath)) continue;
 
@@ -287,7 +293,9 @@ public sealed class AdbRunner
         var dirs = new[]
         {
             Environment.CurrentDirectory,
-            Path.Combine(AppContext.BaseDirectory, "tools"),
+            Path.Combine(AppContext.BaseDirectory, "Tools"),
+            Path.Combine(AppContext.BaseDirectory, "Tools", "apkeditor"),
+            Path.Combine(AppContext.BaseDirectory, "Tools", "apktool"),
             Path.Combine(AppContext.BaseDirectory, "apkeditor"),
             Path.Combine(AppContext.BaseDirectory, "apktool"),
             AppContext.BaseDirectory,
@@ -320,7 +328,8 @@ public sealed class AdbRunner
         var dirs = new[]
         {
             Environment.CurrentDirectory,
-            Path.Combine(AppContext.BaseDirectory, "tools"),
+            Path.Combine(AppContext.BaseDirectory, "Tools"),
+            Path.Combine(AppContext.BaseDirectory, "Tools", "apktool"),
             Path.Combine(AppContext.BaseDirectory, "apktool"),
             AppContext.BaseDirectory
         };
@@ -343,7 +352,7 @@ public sealed class AdbRunner
         return (null, null);
     }
 
-    public static (string InputDir, string OutputDir, string DecompiledDir) GetApkWorkspaceDirs()
+    private static string EnsureWritableWorkspaceRoot(params string[] probeFolders)
     {
         var roots = new[]
         {
@@ -353,26 +362,54 @@ public sealed class AdbRunner
 
         foreach (var root in roots)
         {
-            var inDir = Path.Combine(root, "Input APK");
-            var outDir = Path.Combine(root, "Output APK");
-            var decDir = Path.Combine(root, "Decompiled APK");
             try
             {
-                Directory.CreateDirectory(inDir);
-                Directory.CreateDirectory(outDir);
-                Directory.CreateDirectory(decDir);
-                return (inDir, outDir, decDir);
+                foreach (var folder in probeFolders)
+                {
+                    Directory.CreateDirectory(Path.Combine(root, folder));
+                }
+                return root;
             }
             catch { }
         }
-
-        return (
-            Path.Combine(AppContext.BaseDirectory, "Input APK"),
-            Path.Combine(AppContext.BaseDirectory, "Output APK"),
-            Path.Combine(AppContext.BaseDirectory, "Decompiled APK"));
+        return AppContext.BaseDirectory;
     }
 
-    public static void EnsureApkWorkspaceFolders() => _ = GetApkWorkspaceDirs();
+    public static (string SideloadDir, string InstallDir, string PushDir, string PullDir, string ScreenshotDir) GetAdbWorkspaceDirs()
+    {
+        var root = EnsureWritableWorkspaceRoot(
+            Path.Combine("ADB", "Sideload"),
+            Path.Combine("ADB", "Install"),
+            Path.Combine("ADB", "Push"),
+            Path.Combine("ADB", "Pull"),
+            Path.Combine("ADB", "Screenshot"));
+
+        return (
+            Path.Combine(root, "ADB", "Sideload"),
+            Path.Combine(root, "ADB", "Install"),
+            Path.Combine(root, "ADB", "Push"),
+            Path.Combine(root, "ADB", "Pull"),
+            Path.Combine(root, "ADB", "Screenshot"));
+    }
+
+    public static (string InputDir, string OutputDir, string DecompiledDir) GetApkWorkspaceDirs()
+    {
+        var root = EnsureWritableWorkspaceRoot(
+            Path.Combine("APK Modding", "Input APK"),
+            Path.Combine("APK Modding", "Output APK"),
+            Path.Combine("APK Modding", "Decompiled APK"));
+
+        return (
+            Path.Combine(root, "APK Modding", "Input APK"),
+            Path.Combine(root, "APK Modding", "Output APK"),
+            Path.Combine(root, "APK Modding", "Decompiled APK"));
+    }
+
+    public static void EnsureAllWorkspaceFolders()
+    {
+        _ = GetAdbWorkspaceDirs();
+        _ = GetApkWorkspaceDirs();
+    }
 
     public async Task<int> RunAdbAsync(
         IEnumerable<string> args,

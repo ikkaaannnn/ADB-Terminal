@@ -351,9 +351,17 @@ public sealed class CommandDispatcher
                 log("ADB server siap!", ChatColor.Green);
                 break;
             case "path":
-                log($"Platform Tools aktif: {_adb.AdbSourceLabel}", ChatColor.Cyan);
+            {
+                var (slDir, inDir, pushDir, pullDir, ssDir) = AdbRunner.GetAdbWorkspaceDirs();
+                log($"Platform Tools aktif : {_adb.AdbSourceLabel}", ChatColor.Cyan);
+                log($"ADB Sideload folder  : {slDir}", ChatColor.Gray);
+                log($"ADB Install folder   : {inDir}", ChatColor.Gray);
+                log($"ADB Push folder      : {pushDir}", ChatColor.Gray);
+                log($"ADB Pull folder      : {pullDir}", ChatColor.Gray);
+                log($"ADB Screenshot folder: {ssDir}", ChatColor.Gray);
                 await _adb.RunAdbAsync(new[] { "version" }, null, emit, ct).ConfigureAwait(false);
                 break;
+            }
             default:
                 err($"Unknown subcommand '{action}'", $"/dev {action}");
                 break;
@@ -575,12 +583,11 @@ public sealed class CommandDispatcher
                 break;
             case "ss":
             {
-                var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                if (string.IsNullOrEmpty(desktop)) desktop = Environment.CurrentDirectory;
+                var ssDir = AdbRunner.GetAdbWorkspaceDirs().ScreenshotDir;
                 var suffix = string.IsNullOrEmpty(targetSerial)
                     ? string.Empty
                     : "_" + Regex.Replace(targetSerial, @"[:\\/*?<>|]", "_");
-                var filePath = Path.Combine(desktop, $"ss_{DateTime.Now:yyyyMMdd_HHmmss}{suffix}.png");
+                var filePath = Path.Combine(ssDir, $"ss_{DateTime.Now:yyyyMMdd_HHmmss}{suffix}.png");
                 var (ok, error) = await _adb.CaptureScreenshotAsync(targetSerial, filePath, ct).ConfigureAwait(false);
                 if (ok) log($"Screenshot tersimpan: {filePath}", ChatColor.Green);
                 else log($"Screenshot gagal: {error}", ChatColor.Red);
@@ -668,14 +675,20 @@ public sealed class CommandDispatcher
         switch (action)
         {
             case "push":
-                if (A(1) is not { } src || A(2) is not { } dst) { err("Expected <src> <dst>", $"/file push {A(1)} {A(2)}"); return; }
+            {
+                if (A(1) is not { } rawSrc || A(2) is not { } dst) { err("Expected <src> <dst>", $"/file push {A(1)} {A(2)}"); return; }
+                var pushDir = AdbRunner.GetAdbWorkspaceDirs().PushDir;
+                var src = ResolveWithWorkspace(rawSrc, pushDir);
                 await _adb.RunAdbAsync(new[] { "push", src, dst }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
+            }
             case "pull":
+            {
                 if (A(1) is not { } pSrc) { err("Expected <src> [dst]", "/file pull "); return; }
-                var pDst = A(2) ?? ".";
+                var pDst = A(2) ?? AdbRunner.GetAdbWorkspaceDirs().PullDir;
                 await _adb.RunAdbAsync(new[] { "pull", pSrc, pDst }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
+            }
             case "ls":
                 await _adb.RunAdbAsync(new[] { "shell", "ls", "-la", A(1) ?? "/sdcard/" }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
@@ -918,15 +931,8 @@ public sealed class CommandDispatcher
         }
 
         var rawInput = args.Count > 1 ? string.Join(" ", args) : args[0];
-        string resolved;
-        try
-        {
-            resolved = ExpandLocalPath(rawInput);
-        }
-        catch
-        {
-            resolved = rawInput;
-        }
+        var sideloadDir = AdbRunner.GetAdbWorkspaceDirs().SideloadDir;
+        var resolved = ResolveWithWorkspace(rawInput, sideloadDir);
 
         if (Directory.Exists(resolved))
         {
@@ -973,17 +979,18 @@ public sealed class CommandDispatcher
 
     private static string ResolveApkInstallPath(string rawPath)
     {
+        var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
         var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
         try
         {
             var expanded = ExpandLocalPath(rawPath);
             if (File.Exists(expanded)) return expanded;
 
-            var outCandidate = Path.Combine(outDir, rawPath);
-            if (File.Exists(outCandidate)) return outCandidate;
-
-            var inCandidate = Path.Combine(inDir, rawPath);
-            if (File.Exists(inCandidate)) return inCandidate;
+            foreach (var dir in new[] { adbInstallDir, outDir, inDir, AppContext.BaseDirectory })
+            {
+                var candidate = Path.GetFullPath(Path.Combine(dir, rawPath));
+                if (File.Exists(candidate)) return candidate;
+            }
         }
         catch { }
         return rawPath;

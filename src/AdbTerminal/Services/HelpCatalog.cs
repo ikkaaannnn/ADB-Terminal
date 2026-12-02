@@ -99,7 +99,7 @@ public static class HelpCatalog
                 new("connect <host:port>", "Hubungkan ADB ke perangkat melalui jaringan"),
                 new("disconnect [host:port]", "Putuskan koneksi ADB Wi-Fi tertentu atau semua"),
                 new("reload", "Restart server ADB (kill-server & start-server)"),
-                new("path", "Tampilkan lokasi adb.exe & versi Platform Tools yang aktif")
+                new("path", "Tampilkan lokasi adb.exe, folder ADB\\..., & versi Platform Tools yang aktif")
             },
             Examples = new[] { "/dev list", "/dev path", "/dev wifi 192.168.1.10", "/dev reload" }
         },
@@ -139,7 +139,7 @@ public static class HelpCatalog
             Category = "Manajemen Aplikasi",
             Usage = "/install <file.apk>",
             Desc = "Shortcut cepat untuk /app install <file.apk>.",
-            Subs = new() { new("<file.apk>", "Path atau nama file APK (mendukung Tab autocomplete file .apk)") },
+            Subs = new() { new("<file.apk>", "Path/nama APK (otomatis cari di ADB\\Install, Output APK, & Input APK)") },
             Examples = new[] { "/install app.apk", "/execute @usb run /install app.apk" }
         },
         new()
@@ -212,12 +212,12 @@ public static class HelpCatalog
             Command = "/screen",
             Category = "Layar & Input",
             Usage = "/screen <res|dpi|ss|rec> [val]",
-            Desc = "Atur resolusi/DPI, ambil screenshot ke Desktop, atau rekam layar.",
+            Desc = "Atur resolusi/DPI, ambil screenshot ke ADB\\Screenshot, atau rekam layar.",
             Subs = new()
             {
                 new("res [WxH|reset]", "Cek atau ubah resolusi layar (wm size)"),
                 new("dpi [nilai|reset]", "Cek atau ubah kerapatan DPI layar (wm density)"),
-                new("ss", "Ambil screenshot PNG langsung ke Desktop PC"),
+                new("ss", "Ambil screenshot PNG langsung ke folder ADB\\Screenshot"),
                 new("rec [nama.mp4]", "Rekam layar ke /sdcard/<nama.mp4> (klik STOP atau /stop)")
             },
             Examples = new[] { "/screen ss", "/screen res 1080x2400", "/screen dpi 420", "/screen rec demo.mp4" }
@@ -248,12 +248,12 @@ public static class HelpCatalog
             Desc = "Transfer file PC <-> perangkat dan kelola isi penyimpanan.",
             Subs = new()
             {
-                new("push <src> <dst>", "Kirim file/folder dari PC ke perangkat"),
-                new("pull <src> [dst]", "Ambil file/folder dari perangkat ke PC (default Desktop/folder aktif)"),
+                new("push <src> <dst>", "Kirim file/folder PC ke perangkat (otomatis cari di ADB\\Push)"),
+                new("pull <src> [dst]", "Ambil file/folder dari perangkat ke PC (default folder ADB\\Pull)"),
                 new("ls [path]", "Lihat isi direktori perangkat (default /sdcard/)"),
                 new("rm <path>", "Hapus file atau folder secara rekursif di perangkat (rm -rf)")
             },
-            Examples = new[] { "/file ls /sdcard/Download", "/file push rom.zip /sdcard/", "/file pull /sdcard/adb_rec.mp4 ." }
+            Examples = new[] { "/file ls /sdcard/Download", "/file push rom.zip /sdcard/", "/file pull /sdcard/adb_rec.mp4" }
         },
         new()
         {
@@ -318,13 +318,13 @@ public static class HelpCatalog
             Command = "/sideload",
             Category = "TWRP & Sideload",
             Usage = "/sideload <file.zip|folder>",
-            Desc = "Flash paket ZIP (ROM/Magisk/GApps) melalui ADB Sideload (mendukung path folder).",
+            Desc = "Flash paket ZIP (ROM/Magisk/GApps) lewat ADB Sideload (otomatis cari di ADB\\Sideload).",
             Subs = new()
             {
-                new("<file.zip>", "Path file ZIP (Tab autocomplete mendukung browse subfolder)"),
+                new("<file.zip>", "Path/nama file ZIP (otomatis cari di ADB\\Sideload + Tab autocomplete)"),
                 new("<folder>", "Isi path folder: otomatis flash jika ada 1 ZIP, atau tampilkan daftar ZIP")
             },
-            Examples = new[] { "/sideload rom\\lineage.zip", "/sideload D:\\ROMs", "/sideload \"My ROMs\\Magisk.zip\"" }
+            Examples = new[] { "/sideload rom.zip", "/sideload D:\\ROMs", "/sideload \"ADB\\Sideload\\Magisk.zip\"" }
         },
         new()
         {
@@ -365,7 +365,7 @@ public static class HelpCatalog
             {
                 "/apkeditor d app.apk",
                 "/apkeditor b app",
-                "/apkeditor m \"Input APK\\app.xapk\"",
+                "/apkeditor m \"APK Modding\\Input APK\\app.xapk\"",
                 "/apkeditor path"
             }
         },
