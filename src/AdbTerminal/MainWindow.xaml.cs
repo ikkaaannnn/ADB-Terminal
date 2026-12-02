@@ -53,7 +53,7 @@ public partial class MainWindow : Window
 
         ChatLog.Document.Blocks.Clear();
         AppendLine(ChatLine.Of(
-            new ChatSegment("[ADB] ", ChatColor.Green),
+            new ChatSegment("[Help] ", ChatColor.Cyan),
             new ChatSegment("Chat and Commands siap! Ketik ", ChatColor.Gray),
             new ChatSegment("/", ChatColor.Yellow),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
@@ -65,23 +65,23 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             ChatInput.Focus();
-            var (sourceLabel, toolsStatus) = await Task.Run(() =>
+            var (sourceLabel, edPath, atPath) = await Task.Run(() =>
             {
                 var adbSrc = _adb.AdbSourceLabel;
                 AdbRunner.EnsureToolsExtracted();
                 var ed = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
                 var (_, at) = AdbRunner.ResolveApktool();
-                var jarInfo = (ed is not null && at is not null)
-                    ? $"APKEditor + Apktool ({Path.GetDirectoryName(ed)})"
-                    : $"APKEditor: {(ed is not null ? "OK" : "-")}, Apktool: {(at is not null ? "OK" : "-")}";
-                return (adbSrc, jarInfo);
+                return (adbSrc, ed, at);
             });
             AppendLine(ChatLine.Of(
                 new ChatSegment("[ADB] ", ChatColor.Green),
                 new ChatSegment($"Platform Tools: {sourceLabel}", ChatColor.DarkCyan)));
             AppendLine(ChatLine.Of(
-                new ChatSegment("[ADB] ", ChatColor.Green),
-                new ChatSegment($"APK Tools: {toolsStatus}", ChatColor.DarkCyan)));
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment(edPath ?? "Belum ditemukan (/apkeditor path)", edPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+            AppendLine(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment(atPath ?? "Belum ditemukan (/apktool path)", atPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
             await RefreshDeviceCountAsync();
             _deviceTimer.Start();
         };

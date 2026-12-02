@@ -990,12 +990,16 @@ public sealed class CommandDispatcher
 
         if (action == "path")
         {
-            log($"APKEditor.jar : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow);
-            log($"Java runtime  : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow);
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"JAR  : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"Java : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
             if (jarPath is null)
             {
                 emit(ChatLine.Single(
-                    $"Letakkan APKEditor.jar di '{AppContext.BaseDirectory}' atau subfolder 'tools\\', atau folder kerja aktif.",
+                    $"Letakkan APKEditor.jar di '{AppContext.BaseDirectory}tools\\' (atau 'apkeditor\\'), atau set APKEDITOR_JAR.",
                     ChatColor.Gray));
             }
             return;
@@ -1060,11 +1064,13 @@ public sealed class CommandDispatcher
             return;
         }
 
-        log($"Menjalankan APKEditor ({Path.GetFileName(jarPath)})...", ChatColor.DarkCyan);
+        emit(ChatLine.Of(
+            new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+            new ChatSegment($"Menjalankan {Path.GetFileName(jarPath)}...", ChatColor.Gray)));
         await _adb.RunExecutableAsync(
             javaExe,
             jarArgs,
-            "[ADB] Gagal menjalankan java.exe untuk APKEditor.jar.",
+            "[APKEditor] Gagal menjalankan java.exe untuk APKEditor.jar.",
             emit,
             ct).ConfigureAwait(false);
     }
@@ -1088,12 +1094,16 @@ public sealed class CommandDispatcher
 
         if (action == "path")
         {
-            log($"Apktool       : {(toolPath is not null ? $"{toolPath} ({kind})" : "Tidak ditemukan")}", toolPath is not null ? ChatColor.Cyan : ChatColor.Yellow);
-            log($"Java runtime  : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow);
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Tool : {(toolPath is not null ? $"{toolPath} ({kind})" : "Tidak ditemukan")}", toolPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Java : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
             if (toolPath is null)
             {
                 emit(ChatLine.Single(
-                    $"Letakkan apktool.jar / apktool.bat di '{AppContext.BaseDirectory}' (atau 'tools\\'), atau tambahkan apktool ke PATH.",
+                    $"Letakkan apktool.jar / apktool.bat di '{AppContext.BaseDirectory}tools\\' (atau 'apktool\\'), atau tambahkan ke PATH.",
                     ChatColor.Gray));
             }
             return;
@@ -1157,7 +1167,9 @@ public sealed class CommandDispatcher
                 return;
         }
 
-        log($"Menjalankan Apktool ({Path.GetFileName(toolPath)})...", ChatColor.DarkCyan);
+        emit(ChatLine.Of(
+            new ChatSegment("[Apktool] ", ChatColor.Magenta),
+            new ChatSegment($"Menjalankan {Path.GetFileName(toolPath)}...", ChatColor.Gray)));
         if (kind == "jar")
         {
             if (javaExe is null)
@@ -1167,17 +1179,17 @@ public sealed class CommandDispatcher
             }
             var jarArgs = new List<string> { "-jar", toolPath };
             jarArgs.AddRange(toolArgs);
-            await _adb.RunExecutableAsync(javaExe, jarArgs, "[ADB] Gagal menjalankan java.exe untuk apktool.jar.", emit, ct).ConfigureAwait(false);
+            await _adb.RunExecutableAsync(javaExe, jarArgs, "[Apktool] Gagal menjalankan java.exe untuk apktool.jar.", emit, ct).ConfigureAwait(false);
         }
         else if (kind == "bat")
         {
             var cmdArgs = new List<string> { "/c", toolPath };
             cmdArgs.AddRange(toolArgs);
-            await _adb.RunExecutableAsync("cmd.exe", cmdArgs, "[ADB] Gagal menjalankan apktool.bat.", emit, ct).ConfigureAwait(false);
+            await _adb.RunExecutableAsync("cmd.exe", cmdArgs, "[Apktool] Gagal menjalankan apktool.bat.", emit, ct).ConfigureAwait(false);
         }
         else
         {
-            await _adb.RunExecutableAsync(toolPath, toolArgs, "[ADB] Gagal menjalankan apktool.exe.", emit, ct).ConfigureAwait(false);
+            await _adb.RunExecutableAsync(toolPath, toolArgs, "[Apktool] Gagal menjalankan apktool.exe.", emit, ct).ConfigureAwait(false);
         }
     }
 }

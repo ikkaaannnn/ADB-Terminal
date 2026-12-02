@@ -287,8 +287,10 @@ public sealed class AdbRunner
         var dirs = new[]
         {
             Environment.CurrentDirectory,
-            AppContext.BaseDirectory,
             Path.Combine(AppContext.BaseDirectory, "tools"),
+            Path.Combine(AppContext.BaseDirectory, "apkeditor"),
+            Path.Combine(AppContext.BaseDirectory, "apktool"),
+            AppContext.BaseDirectory,
             localTools
         };
 
@@ -318,8 +320,9 @@ public sealed class AdbRunner
         var dirs = new[]
         {
             Environment.CurrentDirectory,
-            AppContext.BaseDirectory,
-            Path.Combine(AppContext.BaseDirectory, "tools")
+            Path.Combine(AppContext.BaseDirectory, "tools"),
+            Path.Combine(AppContext.BaseDirectory, "apktool"),
+            AppContext.BaseDirectory
         };
         foreach (var dir in dirs)
         {

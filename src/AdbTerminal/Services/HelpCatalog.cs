@@ -18,7 +18,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/help",
-            Category = "Meta & Eksekusi",
+            Category = "Help & Chatbox",
             Usage = "/help [all|halaman|command|kata_kunci]",
             Desc = "Menampilkan daftar lengkap perintah, detail subcommand, atau pencarian.",
             Aliases = new[] { "/adb" },
@@ -34,7 +34,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/execute",
-            Category = "Meta & Eksekusi",
+            Category = "Eksekusi Multi-Device",
             Usage = "/execute <@a|@s|@usb|@wifi|@d:serial> run <cmd> [args...]",
             Desc = "Menjalankan perintah pada satu atau banyak target perangkat.",
             Subs = new()
@@ -55,7 +55,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/say",
-            Category = "Meta & Eksekusi",
+            Category = "Help & Chatbox",
             Usage = "/say <pesan...>",
             Desc = "Kirim pesan broadcast [Server] ala chat Minecraft.",
             Subs = new() { new("<pesan...>", "Teks pesan yang akan ditampilkan sebagai [Server]") },
@@ -64,15 +64,15 @@ public static class HelpCatalog
         new()
         {
             Command = "/stop",
-            Category = "Meta & Eksekusi",
+            Category = "Help & Chatbox",
             Usage = "/stop",
-            Desc = "Hentikan proses ADB yang sedang berjalan (mis. logcat atau screenrecord).",
+            Desc = "Hentikan proses yang sedang berjalan (ADB, APKEditor, atau Apktool).",
             Examples = new[] { "/stop" }
         },
         new()
         {
             Command = "/clear-chat",
-            Category = "Meta & Eksekusi",
+            Category = "Help & Chatbox",
             Usage = "/clear-chat",
             Desc = "Bersihkan seluruh riwayat log di layar chatbox.",
             Examples = new[] { "/clear-chat" }
@@ -80,7 +80,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/exit",
-            Category = "Meta & Eksekusi",
+            Category = "Help & Chatbox",
             Usage = "/exit",
             Desc = "Tutup jendela aplikasi ADB-Terminal.",
             Examples = new[] { "/exit" }
@@ -347,7 +347,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/apkeditor",
-            Category = "APK & Modding",
+            Category = "APKEditor (APKEditor.jar)",
             Usage = "/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]",
             Desc = "Decompile, build, merge split APK/XAPK/APKM, protect, & refactor lewat APKEditor.jar.",
             Subs = new()
@@ -372,7 +372,7 @@ public static class HelpCatalog
         new()
         {
             Command = "/apktool",
-            Category = "APK & Modding",
+            Category = "Apktool (apktool.jar)",
             Usage = "/apktool <d|b|if|empty-framework-dir|version|raw|path> [args...]",
             Desc = "Decode, rebuild, dan kelola framework APK menggunakan Apktool.",
             Subs = new()
@@ -430,7 +430,9 @@ public static class HelpCatalog
         // 1. All categorized overview
         if (string.IsNullOrEmpty(trimmed) || trimmed.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            lines.Add(ChatLine.Single("=== BANTUAN LENGKAP MINECRAFT-STYLE ADB, TWRP & SIDELOAD ===", ChatColor.Green));
+            lines.Add(ChatLine.Of(
+                new ChatSegment("[Help] ", ChatColor.Cyan),
+                new ChatSegment("=== BANTUAN LENGKAP PLATFORM TOOLS (ADB), APKEDITOR, APKTOOL & HELP ===", ChatColor.Green)));
             foreach (var category in Entries.Select(e => e.Category).Distinct())
             {
                 lines.Add(ChatLine.Single(string.Empty));
