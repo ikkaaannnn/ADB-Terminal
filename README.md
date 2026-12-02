@@ -10,7 +10,11 @@ Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Bri
   - Jika hanya ada 1 saran cocok, `Tab` melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
 - **Antarmuka Chatbox HUD ala Minecraft**: jendela semi-transparan, `PIN: ON/OFF`, tombol `STOP` saat proses aktif, dan indikator `DEVICES: N`.
 - **25 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/cd`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`, `/apkeditor`, `/apktool`.
-- **Dukungan `APKEditor.jar` & `Apktool` Bawaan**: `APKEditor.jar` dan `apktool.jar` sudah disertakan langsung di folder `tools/` **di folder yang sama dengan `ADB-Terminal.exe`** (langsung tersedia di paket ZIP atau diekstrak otomatis ke `tools\` di sebelah `.exe` pada saat dijalankan pertama kali; tetap mendukung JAR custom di folder kerja `/cd` atau env `APKEDITOR_JAR`/`APKTOOL_JAR`). Jalankan `/apkeditor ...` dan `/apktool ...` (membutuhkan Java `java.exe` terpasang di Windows), dan cek lewat `/apkeditor path` & `/apktool path`.
+- **Dukungan `APKEditor.jar` & `Apktool` Bawaan**: `APKEditor.jar` dan `apktool.jar` sudah disertakan langsung di folder `tools/` **di folder yang sama dengan `ADB-Terminal.exe`** (langsung tersedia di paket ZIP atau diekstrak otomatis ke `tools\` di sebelah `.exe` pada saat dijalankan pertama kali; tetap mendukung JAR custom di folder kerja `/cd` atau env `APKEDITOR_JAR`/`APKTOOL_JAR`).
+- **Folder Kerja APK Otomatis (`Input APK`, `Decompiled APK`, `Output APK`)**: otomatis dibuat di sebelah `ADB-Terminal.exe`:
+  - **`Input APK/`** — tempat menaruh `.apk` / `.xapk` / `.apkm` sebelum decompile, merge, protect, atau refactor.
+  - **`Decompiled APK/`** — tujuan otomatis hasil `/apkeditor d` dan `/apktool d` (bila tanpa `-o`), sekaligus sumber untuk `/apkeditor b` dan `/apktool b`.
+  - **`Output APK/`** — tujuan otomatis APK hasil build/merge/protect/refactor (bila tanpa `-o`), dan otomatis disarankan pada `/install`.
 - **PowerShell Script Bonus**: versi skrip PowerShell tersedia di `scripts/adb-minecraft-commands.ps1`.
 
 ## Download Aplikasi (`.exe`) dari GitHub Actions

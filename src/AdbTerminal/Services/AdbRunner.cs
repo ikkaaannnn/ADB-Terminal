@@ -343,6 +343,37 @@ public sealed class AdbRunner
         return (null, null);
     }
 
+    public static (string InputDir, string OutputDir, string DecompiledDir) GetApkWorkspaceDirs()
+    {
+        var roots = new[]
+        {
+            AppContext.BaseDirectory,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ADB-Terminal")
+        };
+
+        foreach (var root in roots)
+        {
+            var inDir = Path.Combine(root, "Input APK");
+            var outDir = Path.Combine(root, "Output APK");
+            var decDir = Path.Combine(root, "Decompiled APK");
+            try
+            {
+                Directory.CreateDirectory(inDir);
+                Directory.CreateDirectory(outDir);
+                Directory.CreateDirectory(decDir);
+                return (inDir, outDir, decDir);
+            }
+            catch { }
+        }
+
+        return (
+            Path.Combine(AppContext.BaseDirectory, "Input APK"),
+            Path.Combine(AppContext.BaseDirectory, "Output APK"),
+            Path.Combine(AppContext.BaseDirectory, "Decompiled APK"));
+    }
+
+    public static void EnsureApkWorkspaceFolders() => _ = GetApkWorkspaceDirs();
+
     public async Task<int> RunAdbAsync(
         IEnumerable<string> args,
         string? targetSerial,

@@ -349,23 +349,23 @@ public static class HelpCatalog
             Command = "/apkeditor",
             Category = "APKEditor (APKEditor.jar)",
             Usage = "/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]",
-            Desc = "Decompile, build, merge split APK/XAPK/APKM, protect, & refactor lewat APKEditor.jar.",
+            Desc = "Decompile, build, merge split APK/XAPK/APKM, protect, & refactor (otomatis pakai Input/Decompiled/Output APK).",
             Subs = new()
             {
-                new("d <apk> [-o <dir>]", "Decompile APK ke folder source/XML"),
-                new("b <dir> [-o <apk>]", "Build kembali folder project menjadi APK"),
-                new("m <dir|xapk|apkm> [-o <apk>]", "Merge split APK / XAPK / APKM / APKS menjadi single APK"),
-                new("p <apk> [-o <apk>]", "Protect / obfuscate file APK"),
-                new("x <apk> [-o <apk>]", "Refactor resource & nama pada APK"),
+                new("d <apk> [-o <dir>]", "Decompile APK (baca Input APK, default output ke Decompiled APK)"),
+                new("b <dir> [-o <apk>]", "Build folder project (baca Decompiled APK, default output ke Output APK)"),
+                new("m <dir|xapk|apkm> [-o <apk>]", "Merge split APK / XAPK / APKM / APKS ke Output APK"),
+                new("p <apk> [-o <apk>]", "Protect / obfuscate file APK ke Output APK"),
+                new("x <apk> [-o <apk>]", "Refactor resource & nama APK ke Output APK"),
                 new("info <apk>", "Tampilkan informasi detail APK"),
                 new("raw <args...>", "Kirim argumen mentah langsung ke APKEditor.jar"),
-                new("path", "Cek lokasi APKEditor.jar dan java.exe yang aktif")
+                new("path", "Cek lokasi APKEditor.jar, java.exe, dan folder Input/Decompiled/Output APK")
             },
             Examples = new[]
             {
-                "/apkeditor d app.apk -o out_src",
-                "/apkeditor b out_src -o modded.apk",
-                "/apkeditor m \"My Splits\\app.xapk\" -o merged.apk",
+                "/apkeditor d app.apk",
+                "/apkeditor b app",
+                "/apkeditor m \"Input APK\\app.xapk\"",
                 "/apkeditor path"
             }
         },
@@ -374,21 +374,21 @@ public static class HelpCatalog
             Command = "/apktool",
             Category = "Apktool (apktool.jar)",
             Usage = "/apktool <d|b|if|empty-framework-dir|version|raw|path> [args...]",
-            Desc = "Decode, rebuild, dan kelola framework APK menggunakan Apktool.",
+            Desc = "Decode & rebuild APK lewat Apktool (otomatis pakai Input/Decompiled/Output APK).",
             Subs = new()
             {
-                new("d <apk> [-o <dir>] [-f]", "Decode / decompile APK ke folder smali & res"),
-                new("b <dir> [-o <apk>]", "Build / recompile folder project kembali menjadi APK"),
+                new("d <apk> [-o <dir>] [-f]", "Decode APK (baca Input APK, default output ke Decompiled APK)"),
+                new("b <dir> [-o <apk>]", "Build folder project (baca Decompiled APK, default output ke Output APK)"),
                 new("if <framework.apk>", "Install framework-res.apk ke cache Apktool"),
                 new("empty-framework-dir", "Hapus cache framework Apktool"),
                 new("version", "Tampilkan versi Apktool"),
                 new("raw <args...>", "Kirim argumen mentah langsung ke Apktool"),
-                new("path", "Cek lokasi apktool.jar / apktool dan java.exe yang aktif")
+                new("path", "Cek lokasi apktool.jar / apktool, java.exe, dan folder Input/Decompiled/Output APK")
             },
             Examples = new[]
             {
-                "/apktool d app.apk -f -o app_src",
-                "/apktool b app_src -o rebuilt.apk",
+                "/apktool d app.apk -f",
+                "/apktool b app",
                 "/apktool if framework-res.apk",
                 "/apktool path"
             }

@@ -1098,6 +1098,30 @@ function script:Resolve-McApktool {
     return $null
 }
 
+function script:Get-McApkWorkspaceDirs {
+    $root = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+    $inDir = Join-Path $root 'Input APK'
+    $outDir = Join-Path $root 'Output APK'
+    $decDir = Join-Path $root 'Decompiled APK'
+    foreach ($d in @($inDir, $outDir, $decDir)) {
+        if (-not (Test-Path -LiteralPath $d -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $d -ErrorAction SilentlyContinue | Out-Null
+        }
+    }
+    return [pscustomobject]@{ InputDir = $inDir; OutputDir = $outDir; DecompiledDir = $decDir }
+}
+
+function script:Resolve-McWorkspacePath {
+    param([string]$RawPath, [string]$WorkspaceDir)
+    try {
+        $expanded = Resolve-McLocalPath $RawPath
+        if (Test-Path -LiteralPath $expanded) { return $expanded }
+        $wsCand = [System.IO.Path]::GetFullPath((Join-Path $WorkspaceDir $RawPath))
+        if (Test-Path -LiteralPath $wsCand) { return $wsCand }
+    } catch {}
+    return $RawPath
+}
+
 function /apkeditor {
     param(
         [Parameter(Position = 0)] [string]$Action,
@@ -1107,16 +1131,21 @@ function /apkeditor {
     $act = $Action.ToLower()
     $jar = Resolve-McJarTool 'APKEDITOR_JAR' @('APKEditor.jar', 'APKEditor*.jar', 'apkeditor*.jar')
     $java = Resolve-McJavaExe
+    $ws = Get-McApkWorkspaceDirs
 
     if ($act -eq 'path') {
         Write-McLog "APKEditor.jar : $(if ($jar) { $jar } else { 'Tidak ditemukan' })" $(if ($jar) { 'Cyan' } else { 'Yellow' })
         Write-McLog "Java runtime  : $(if ($java) { $java } else { 'Tidak ditemukan' })" $(if ($java) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Input APK     : $($ws.InputDir)" 'Gray'
+        Write-McLog "Decompiled    : $($ws.DecompiledDir)" 'Gray'
+        Write-McLog "Output APK    : $($ws.OutputDir)" 'Gray'
         return
     }
     if (-not $jar) { Write-McError "APKEditor.jar tidak ditemukan di folder aktif/script/tools atau env APKEDITOR_JAR." "/apkeditor $Action"; return }
     if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apkeditor"; return }
 
     $jarArgs = @('-jar', $jar)
+    $autoOut = $null
     if ($act -eq 'raw') {
         if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected argumen untuk '/apkeditor raw'" "/apkeditor raw "; return }
         $jarArgs += $Rest
@@ -1124,10 +1153,25 @@ function /apkeditor {
         if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected input file/folder untuk '/apkeditor $act'" "/apkeditor $act "; return }
         $jarArgs += $act
         $hasI = $Rest | Where-Object { $_ -ieq '-i' }
+        $hasO = $Rest | Where-Object { $_ -ieq '-o' }
+        $inBase = if ($act -eq 'b') { $ws.DecompiledDir } else { $ws.InputDir }
         if (-not $hasI -and -not $Rest[0].StartsWith('-')) {
-            $inp = try { $r = Resolve-McLocalPath $Rest[0]; if (Test-Path -LiteralPath $r) { $r } else { $Rest[0] } } catch { $Rest[0] }
+            $inp = Resolve-McWorkspacePath $Rest[0] $inBase
             $jarArgs += @('-i', $inp)
             if ($Rest.Count -gt 1) { $jarArgs += $Rest[1..($Rest.Count - 1)] }
+            if (-not $hasO -and $act -ne 'info') {
+                $clean = $inp.TrimEnd('\', '/')
+                $name = if ($act -eq 'b') { [System.IO.Path]::GetFileName($clean) } else { [System.IO.Path]::GetFileNameWithoutExtension($clean) }
+                if (-not $name) { $name = 'output' }
+                $autoOut = switch ($act) {
+                    'd' { Join-Path $ws.DecompiledDir $name }
+                    'b' { Join-Path $ws.OutputDir "$name.apk" }
+                    'm' { Join-Path $ws.OutputDir "${name}_merged.apk" }
+                    'p' { Join-Path $ws.OutputDir "${name}_protected.apk" }
+                    'x' { Join-Path $ws.OutputDir "${name}_refactored.apk" }
+                }
+                if ($autoOut) { $jarArgs += @('-o', $autoOut) }
+            }
         } else {
             $jarArgs += $Rest
         }
@@ -1136,7 +1180,8 @@ function /apkeditor {
         return
     }
 
-    Write-McLog "Menjalankan APKEditor ($(Split-Path $jar -Leaf))..." 'DarkCyan'
+    Write-McLog "Menjalankan APKEditor ($(Split-Path $jar -Leaf))..." 'Yellow'
+    if ($autoOut) { Write-McLog "Output -> $autoOut" 'DarkCyan' }
     & $java @jarArgs
 }
 
@@ -1149,25 +1194,39 @@ function /apktool {
     $act = $Action.ToLower()
     $tool = Resolve-McApktool
     $java = Resolve-McJavaExe
+    $ws = Get-McApkWorkspaceDirs
 
     if ($act -eq 'path') {
         Write-McLog "Apktool       : $(if ($tool) { "$($tool.Path) ($($tool.Kind))" } else { 'Tidak ditemukan' })" $(if ($tool) { 'Cyan' } else { 'Yellow' })
         Write-McLog "Java runtime  : $(if ($java) { $java } else { 'Tidak ditemukan' })" $(if ($java) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Input APK     : $($ws.InputDir)" 'Gray'
+        Write-McLog "Decompiled    : $($ws.DecompiledDir)" 'Gray'
+        Write-McLog "Output APK    : $($ws.OutputDir)" 'Gray'
         return
     }
     if (-not $tool) { Write-McError "Apktool tidak ditemukan (apktool.jar / apktool.bat / PATH)." "/apktool $Action"; return }
 
     $toolArgs = @()
+    $autoOut = $null
     switch ($act) {
         { $_ -in 'd', 'b', 'if' } {
             if (-not $Rest -or $Rest.Count -eq 0) { Write-McError "Expected target file/folder untuk '/apktool $act'" "/apktool $act "; return }
             $toolArgs += $act
             $tgt = $Rest[0]
+            $hasO = $Rest | Where-Object { $_ -ieq '-o' -or $_ -ieq '--output' }
             if (-not $tgt.StartsWith('-')) {
-                $tgt = try { $r = Resolve-McLocalPath $tgt; if (Test-Path -LiteralPath $r) { $r } else { $tgt } } catch { $tgt }
+                $wsBase = if ($act -eq 'b') { $ws.DecompiledDir } else { $ws.InputDir }
+                $tgt = Resolve-McWorkspacePath $tgt $wsBase
             }
             $toolArgs += $tgt
             if ($Rest.Count -gt 1) { $toolArgs += $Rest[1..($Rest.Count - 1)] }
+            if (-not $hasO -and -not $tgt.StartsWith('-') -and $act -in @('d', 'b')) {
+                $clean = $tgt.TrimEnd('\', '/')
+                $name = if ($act -eq 'b') { [System.IO.Path]::GetFileName($clean) } else { [System.IO.Path]::GetFileNameWithoutExtension($clean) }
+                if (-not $name) { $name = 'output' }
+                $autoOut = if ($act -eq 'd') { Join-Path $ws.DecompiledDir $name } else { Join-Path $ws.OutputDir "$name.apk" }
+                $toolArgs += @('-o', $autoOut)
+            }
         }
         { $_ -in 'empty-framework-dir', 'list-frameworks' } {
             $toolArgs += $act
@@ -1181,7 +1240,8 @@ function /apktool {
         default { Write-McError "Unknown subcommand '$Action'" "/apktool $Action"; return }
     }
 
-    Write-McLog "Menjalankan Apktool ($(Split-Path $tool.Path -Leaf))..." 'DarkCyan'
+    Write-McLog "Menjalankan Apktool ($(Split-Path $tool.Path -Leaf))..." 'Magenta'
+    if ($autoOut) { Write-McLog "Output -> $autoOut" 'DarkCyan' }
     if ($tool.Kind -eq 'jar') {
         if (-not $java) { Write-McError "java.exe tidak ditemukan di PATH atau JAVA_HOME." "/apktool"; return }
         & $java -jar $tool.Path @toolArgs

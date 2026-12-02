@@ -6,7 +6,7 @@ namespace AdbTerminal.Services;
 
 public sealed class CommandDispatcher
 {
-    private static readonly Regex TokenRegex = new(@"""([^""]*)""|'([^']*)'|(\S+)", RegexOptions.Compiled);
+    private static readonly Regex TokenRegex = new(@"""([^""]*)""?|'([^']*)'?|(\S+)", RegexOptions.Compiled);
 
     private static readonly Dictionary<string, string> KeyMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -381,15 +381,15 @@ public sealed class CommandDispatcher
         {
             case "install":
                 if (A(1) is not { } apk) { err("Expected file APK", "/app install "); return; }
-                await _adb.RunAdbAsync(new[] { "install", "-r", apk }, targetSerial, emit, ct).ConfigureAwait(false);
+                await _adb.RunAdbAsync(new[] { "install", "-r", ResolveApkInstallPath(apk) }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "downgrade":
                 if (A(1) is not { } dApk) { err("Expected file APK", "/app downgrade "); return; }
-                await _adb.RunAdbAsync(new[] { "install", "-r", "-d", dApk }, targetSerial, emit, ct).ConfigureAwait(false);
+                await _adb.RunAdbAsync(new[] { "install", "-r", "-d", ResolveApkInstallPath(dApk) }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "multi":
                 if (args.Count < 2) { err("Expected daftar file APK", "/app multi "); return; }
-                await _adb.RunAdbAsync(new[] { "install-multiple" }.Concat(args.Skip(1)), targetSerial, emit, ct).ConfigureAwait(false);
+                await _adb.RunAdbAsync(new[] { "install-multiple" }.Concat(args.Skip(1).Select(ResolveApkInstallPath)), targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "uninstall":
                 if (A(1) is not { } uPkg) { err("Expected package name", "/app uninstall "); return; }
@@ -971,6 +971,41 @@ public sealed class CommandDispatcher
         await _adb.RunAdbAsync(new[] { "sideload", targetZip }, targetSerial, emit, ct).ConfigureAwait(false);
     }
 
+    private static string ResolveApkInstallPath(string rawPath)
+    {
+        var (inDir, outDir, _) = AdbRunner.GetApkWorkspaceDirs();
+        try
+        {
+            var expanded = ExpandLocalPath(rawPath);
+            if (File.Exists(expanded)) return expanded;
+
+            var outCandidate = Path.Combine(outDir, rawPath);
+            if (File.Exists(outCandidate)) return outCandidate;
+
+            var inCandidate = Path.Combine(inDir, rawPath);
+            if (File.Exists(inCandidate)) return inCandidate;
+        }
+        catch { }
+        return rawPath;
+    }
+
+    private static string ResolveWithWorkspace(string rawPath, string workspaceDir)
+    {
+        try
+        {
+            var expanded = ExpandLocalPath(rawPath);
+            if (File.Exists(expanded) || Directory.Exists(expanded)) return expanded;
+
+            var wsCandidate = Path.GetFullPath(Path.Combine(workspaceDir, rawPath));
+            if (File.Exists(wsCandidate) || Directory.Exists(wsCandidate)) return wsCandidate;
+
+            var baseCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, rawPath));
+            if (File.Exists(baseCandidate) || Directory.Exists(baseCandidate)) return baseCandidate;
+        }
+        catch { }
+        return rawPath;
+    }
+
     private async Task HandleApkEditorAsync(
         List<string> args,
         Action<ChatLine> emit,
@@ -987,28 +1022,32 @@ public sealed class CommandDispatcher
         var action = args[0].ToLowerInvariant();
         var jarPath = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
         var javaExe = AdbRunner.ResolveJavaExecutable();
+        var (inDir, outDir, decDir) = AdbRunner.GetApkWorkspaceDirs();
 
         if (action == "path")
         {
             emit(ChatLine.Of(
                 new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"JAR  : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+                new ChatSegment($"JAR          : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
             emit(ChatLine.Of(
                 new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Java : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            if (jarPath is null)
-            {
-                emit(ChatLine.Single(
-                    $"Letakkan APKEditor.jar di '{AppContext.BaseDirectory}tools\\' (atau 'apkeditor\\'), atau set APKEDITOR_JAR.",
-                    ChatColor.Gray));
-            }
+                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"Decompiled   : {decDir}", ChatColor.Gray)));
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
             return;
         }
 
         if (jarPath is null)
         {
             err(
-                $"APKEditor.jar tidak ditemukan. Letakkan di '{AppContext.BaseDirectory}' (atau subfolder 'tools\\') atau set APKEDITOR_JAR.",
+                $"APKEditor.jar tidak ditemukan. Letakkan di '{AppContext.BaseDirectory}tools\\' atau set APKEDITOR_JAR.",
                 $"/apkeditor {action}");
             return;
         }
@@ -1020,6 +1059,7 @@ public sealed class CommandDispatcher
         }
 
         var jarArgs = new List<string> { "-jar", jarPath };
+        string? autoOut = null;
         if (action == "raw")
         {
             if (args.Count < 2)
@@ -1040,18 +1080,39 @@ public sealed class CommandDispatcher
             jarArgs.Add(action);
             var rest = args.Skip(1).ToList();
             var hasInputFlag = rest.Any(r => r.Equals("-i", StringComparison.OrdinalIgnoreCase));
+            var hasOutputFlag = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase));
+            var inputBaseDir = action == "b" ? decDir : inDir;
+
             if (!hasInputFlag && !rest[0].StartsWith('-'))
             {
-                var inputPath = rest[0];
-                try
-                {
-                    var expanded = ExpandLocalPath(inputPath);
-                    if (File.Exists(expanded) || Directory.Exists(expanded)) inputPath = expanded;
-                }
-                catch { }
+                var inputPath = ResolveWithWorkspace(rest[0], inputBaseDir);
                 jarArgs.Add("-i");
                 jarArgs.Add(inputPath);
                 jarArgs.AddRange(rest.Skip(1));
+
+                if (!hasOutputFlag && action != "info")
+                {
+                    var cleanInput = inputPath.TrimEnd('\\', '/');
+                    var name = action == "b"
+                        ? Path.GetFileName(cleanInput)
+                        : Path.GetFileNameWithoutExtension(cleanInput);
+                    if (string.IsNullOrWhiteSpace(name)) name = "output";
+
+                    autoOut = action switch
+                    {
+                        "d" => Path.Combine(decDir, name),
+                        "b" => Path.Combine(outDir, $"{name}.apk"),
+                        "m" => Path.Combine(outDir, $"{name}_merged.apk"),
+                        "p" => Path.Combine(outDir, $"{name}_protected.apk"),
+                        "x" => Path.Combine(outDir, $"{name}_refactored.apk"),
+                        _ => null
+                    };
+                    if (!string.IsNullOrEmpty(autoOut))
+                    {
+                        jarArgs.Add("-o");
+                        jarArgs.Add(autoOut);
+                    }
+                }
             }
             else
             {
@@ -1067,6 +1128,12 @@ public sealed class CommandDispatcher
         emit(ChatLine.Of(
             new ChatSegment("[APKEditor] ", ChatColor.Yellow),
             new ChatSegment($"Menjalankan {Path.GetFileName(jarPath)}...", ChatColor.Gray)));
+        if (!string.IsNullOrEmpty(autoOut))
+        {
+            emit(ChatLine.Of(
+                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
+        }
         await _adb.RunExecutableAsync(
             javaExe,
             jarArgs,
@@ -1091,33 +1158,38 @@ public sealed class CommandDispatcher
         var action = args[0].ToLowerInvariant();
         var (kind, toolPath) = AdbRunner.ResolveApktool();
         var javaExe = AdbRunner.ResolveJavaExecutable();
+        var (inDir, outDir, decDir) = AdbRunner.GetApkWorkspaceDirs();
 
         if (action == "path")
         {
             emit(ChatLine.Of(
                 new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Tool : {(toolPath is not null ? $"{toolPath} ({kind})" : "Tidak ditemukan")}", toolPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+                new ChatSegment($"Tool         : {(toolPath is not null ? $"{toolPath} ({kind})" : "Tidak ditemukan")}", toolPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
             emit(ChatLine.Of(
                 new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Java : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            if (toolPath is null)
-            {
-                emit(ChatLine.Single(
-                    $"Letakkan apktool.jar / apktool.bat di '{AppContext.BaseDirectory}tools\\' (atau 'apktool\\'), atau tambahkan ke PATH.",
-                    ChatColor.Gray));
-            }
+                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Decompiled   : {decDir}", ChatColor.Gray)));
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
             return;
         }
 
         if (kind is null || toolPath is null)
         {
             err(
-                $"Apktool tidak ditemukan. Letakkan apktool.jar/apktool.bat di '{AppContext.BaseDirectory}' (atau 'tools\\') atau tambahkan ke PATH.",
+                $"Apktool tidak ditemukan. Letakkan apktool.jar/apktool.bat di '{AppContext.BaseDirectory}tools\\' atau tambahkan ke PATH.",
                 $"/apktool {action}");
             return;
         }
 
         var toolArgs = new List<string>();
+        string? autoOut = null;
         switch (action)
         {
             case "d":
@@ -1129,18 +1201,32 @@ public sealed class CommandDispatcher
                     return;
                 }
                 toolArgs.Add(action);
-                var target = args[1];
+                var rest = args.Skip(1).ToList();
+                var target = rest[0];
+                var hasOutputFlag = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase)
+                                               || r.Equals("--output", StringComparison.OrdinalIgnoreCase));
                 if (!target.StartsWith('-'))
                 {
-                    try
-                    {
-                        var expanded = ExpandLocalPath(target);
-                        if (File.Exists(expanded) || Directory.Exists(expanded)) target = expanded;
-                    }
-                    catch { }
+                    var wsBase = action == "b" ? decDir : inDir;
+                    target = ResolveWithWorkspace(target, wsBase);
                 }
                 toolArgs.Add(target);
-                toolArgs.AddRange(args.Skip(2));
+                toolArgs.AddRange(rest.Skip(1));
+
+                if (!hasOutputFlag && !target.StartsWith('-') && action is "d" or "b")
+                {
+                    var cleanTarget = target.TrimEnd('\\', '/');
+                    var name = action == "b"
+                        ? Path.GetFileName(cleanTarget)
+                        : Path.GetFileNameWithoutExtension(cleanTarget);
+                    if (string.IsNullOrWhiteSpace(name)) name = "output";
+
+                    autoOut = action == "d"
+                        ? Path.Combine(decDir, name)
+                        : Path.Combine(outDir, $"{name}.apk");
+                    toolArgs.Add("-o");
+                    toolArgs.Add(autoOut);
+                }
                 break;
 
             case "empty-framework-dir":
@@ -1170,6 +1256,12 @@ public sealed class CommandDispatcher
         emit(ChatLine.Of(
             new ChatSegment("[Apktool] ", ChatColor.Magenta),
             new ChatSegment($"Menjalankan {Path.GetFileName(toolPath)}...", ChatColor.Gray)));
+        if (!string.IsNullOrEmpty(autoOut))
+        {
+            emit(ChatLine.Of(
+                new ChatSegment("[Apktool] ", ChatColor.Magenta),
+                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
+        }
         if (kind == "jar")
         {
             if (javaExe is null)

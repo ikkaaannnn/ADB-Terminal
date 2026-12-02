@@ -69,6 +69,7 @@ public partial class MainWindow : Window
             {
                 var adbSrc = _adb.AdbSourceLabel;
                 AdbRunner.EnsureToolsExtracted();
+                AdbRunner.EnsureApkWorkspaceFolders();
                 var ed = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
                 var (_, at) = AdbRunner.ResolveApktool();
                 return (adbSrc, ed, at);
