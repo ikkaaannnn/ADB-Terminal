@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private int _historyIndex;
     private SuggestionResult _lastSuggestions = new();
     private bool _isExecuting;
+    private bool _autoScroll = true;
 
     // Managed Windows WorkArea maximize state (tidak menutupi Taskbar)
     private bool _isMaximized;
@@ -59,7 +60,7 @@ public partial class MainWindow : Window
         ChatLog.Document.Blocks.Clear();
         AppendLine(ChatLine.Of(
             new ChatSegment("[Help] ", ChatColor.Cyan),
-            new ChatSegment("Chat and Commands siap! Ketik ", ChatColor.Gray),
+            new ChatSegment("Minecraft Java Chat & Commands siap! Ketik ", ChatColor.Gray),
             new ChatSegment("/", ChatColor.Yellow),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
             new ChatSegment("Tab / Shift+Tab", ChatColor.Cyan),
@@ -142,15 +143,23 @@ public partial class MainWindow : Window
         try
         {
             var devices = await _adb.GetConnectedDevicesAsync();
-            DevicePillBtn.Content = $"DEV: {devices.Count}";
-            DevicePillBtn.Foreground = devices.Count > 0
-                ? BrushesByColor[ChatColor.DarkGreen]
-                : BrushesByColor[ChatColor.DarkGray];
+            DevicePillText.Text = $"DEV: {devices.Count}";
+            if (devices.Count > 0)
+            {
+                DeviceStatusDot.Fill = BrushesByColor[ChatColor.Green];
+                DevicePillText.Foreground = BrushesByColor[ChatColor.Green];
+            }
+            else
+            {
+                DeviceStatusDot.Fill = BrushesByColor[ChatColor.Gray];
+                DevicePillText.Foreground = BrushesByColor[ChatColor.White];
+            }
         }
         catch
         {
-            DevicePillBtn.Content = "DEV: ?";
-            DevicePillBtn.Foreground = BrushesByColor[ChatColor.DarkRed];
+            DevicePillText.Text = "DEV: ?";
+            DeviceStatusDot.Fill = BrushesByColor[ChatColor.Red];
+            DevicePillText.Foreground = BrushesByColor[ChatColor.Red];
         }
     }
 
@@ -168,7 +177,7 @@ public partial class MainWindow : Window
 
     private void AppendLine(ChatLine line)
     {
-        var para = new Paragraph { Margin = new Thickness(0, 1, 0, 1) };
+        var para = new Paragraph { Margin = new Thickness(0, 1.5, 0, 1.5) };
         foreach (var seg in line.Segments)
         {
             var run = new Run(seg.Text)
@@ -185,7 +194,17 @@ public partial class MainWindow : Window
         {
             ChatLog.Document.Blocks.Remove(ChatLog.Document.Blocks.FirstBlock);
         }
-        ChatScroll.ScrollToEnd();
+        if (_autoScroll)
+        {
+            ChatScroll.ScrollToEnd();
+        }
+    }
+
+    private void UpdateInputEmptyState()
+    {
+        var isEmpty = string.IsNullOrEmpty(ChatInput.Text);
+        PlaceholderText.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
+        ClearInputBtn.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SetInputProgrammatically(string text, int caretIndex)
@@ -195,6 +214,7 @@ public partial class MainWindow : Window
         {
             ChatInput.Text = text;
             ChatInput.CaretIndex = Math.Clamp(caretIndex, 0, text.Length);
+            UpdateInputEmptyState();
         }
         finally
         {
@@ -209,6 +229,57 @@ public partial class MainWindow : Window
         _cycleIndex = 0;
         _cycleStart = 0;
         _cycleEnd = 0;
+    }
+
+    private void UpdateBrigadierHint()
+    {
+        var buf = ChatInput.Text;
+        if (string.IsNullOrEmpty(buf) || !buf.StartsWith('/'))
+        {
+            BrigadierHintBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var tokens = CommandDispatcher.SplitCommandLine(buf);
+        if (tokens.Count == 0)
+        {
+            BrigadierHintBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var firstToken = tokens[0];
+        var hasTrailingSpace = char.IsWhiteSpace(buf[^1]);
+
+        if (HelpCatalog.TryResolve(firstToken, out var entry) && entry is not null)
+        {
+            var spaceIdx = entry.Usage.IndexOf(' ');
+            if (spaceIdx > 0)
+            {
+                BrigadierCmdText.Text = entry.Usage[..spaceIdx];
+                BrigadierCmdText.Foreground = BrushesByColor[ChatColor.Cyan];
+                BrigadierArgsText.Text = entry.Usage[spaceIdx..];
+            }
+            else
+            {
+                BrigadierCmdText.Text = entry.Usage;
+                BrigadierCmdText.Foreground = BrushesByColor[ChatColor.Cyan];
+                BrigadierArgsText.Text = $" — {entry.Desc}";
+            }
+            BrigadierHintBox.Visibility = Visibility.Visible;
+            return;
+        }
+
+        // Jika sudah mengetik spasi setelah command yang tidak dikenal -> merah ala error parser Brigadier Java
+        if (hasTrailingSpace || tokens.Count > 1)
+        {
+            BrigadierCmdText.Text = $"Unknown command: {firstToken}";
+            BrigadierCmdText.Foreground = BrushesByColor[ChatColor.Red];
+            BrigadierArgsText.Text = " (ketik /help)";
+            BrigadierHintBox.Visibility = Visibility.Visible;
+            return;
+        }
+
+        BrigadierHintBox.Visibility = Visibility.Collapsed;
     }
 
     private void UpdateGhostHint()
@@ -273,6 +344,7 @@ public partial class MainWindow : Window
             MoreHint.Visibility = Visibility.Collapsed;
         }
 
+        UpdateBrigadierHint();
         UpdateGhostHint();
     }
 
@@ -296,6 +368,7 @@ public partial class MainWindow : Window
 
             SuggestList.SelectedIndex = _cycleIndex;
             SuggestList.ScrollIntoView(chosen);
+            UpdateBrigadierHint();
             UpdateGhostHint();
             return;
         }
@@ -322,7 +395,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Mode 3: Banyak saran -> mulai siklus Tab ala Minecraft tanpa spasi akhir
+        // Mode 3: Banyak saran -> mulai siklus Tab ala Minecraft Brigadier tanpa spasi akhir
         _isCycling = true;
         _cycleItems = _lastSuggestions.Items;
         var curSelected = SuggestList.SelectedIndex >= 0 ? SuggestList.SelectedIndex : 0;
@@ -340,6 +413,7 @@ public partial class MainWindow : Window
         SetInputProgrammatically(replaced, _cycleEnd);
         SuggestList.SelectedIndex = _cycleIndex;
         SuggestList.ScrollIntoView(firstChosen);
+        UpdateBrigadierHint();
         UpdateGhostHint();
     }
 
@@ -398,7 +472,12 @@ public partial class MainWindow : Window
             await _dispatcher.ExecuteLineAsync(
                 lineToRun,
                 Emit,
-                () => Dispatcher.BeginInvoke(() => ChatLog.Document.Blocks.Clear()),
+                () => Dispatcher.BeginInvoke(() =>
+                {
+                    ChatLog.Document.Blocks.Clear();
+                    _autoScroll = true;
+                    JumpBottomBtn.Visibility = Visibility.Collapsed;
+                }),
                 () => Dispatcher.BeginInvoke(Close));
             await RefreshDeviceCountAsync();
         }
@@ -414,6 +493,7 @@ public partial class MainWindow : Window
 
         UiScaleTransform.ScaleX = _settings.UiScale;
         UiScaleTransform.ScaleY = _settings.UiScale;
+        BackdropLayer.Opacity = _settings.ChatOpacity;
 
         Resources["LogFontSize"] = _settings.FontSize;
         Resources["InputFontSize"] = _settings.FontSize + 0.5;
@@ -427,10 +507,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private static readonly SolidColorBrush PresetDefaultBg = MakeFrozenBrush("#C6C6C6");
-    private static readonly SolidColorBrush PresetDefaultFg = MakeFrozenBrush("#323232");
-    private static readonly SolidColorBrush PresetActiveBg = MakeFrozenBrush("#A8D8A8");
-    private static readonly SolidColorBrush PresetActiveFg = MakeFrozenBrush("#154715");
+    private static readonly SolidColorBrush JavaBtnDefaultBg = MakeFrozenBrush("#6E6E6E");
+    private static readonly SolidColorBrush JavaBtnDefaultFg = MakeFrozenBrush("#FFFFFF");
+    private static readonly SolidColorBrush JavaBtnActiveBg = MakeFrozenBrush("#3A6E3A");
+    private static readonly SolidColorBrush JavaBtnActiveFg = MakeFrozenBrush("#55FF55");
 
     private static SolidColorBrush MakeFrozenBrush(string hex)
     {
@@ -441,26 +521,36 @@ public partial class MainWindow : Window
 
     private void UpdateSettingsUiText()
     {
-        var pct = (int)Math.Round(_settings.UiScale * 100);
-        UiScaleValueText.Text = $"{pct}%";
-        FontSizeValueText.Text = $"{_settings.FontSize:0.#} pt";
+        var scalePct = (int)Math.Round(_settings.UiScale * 100);
+        var opacityPct = (int)Math.Round(_settings.ChatOpacity * 100);
+
+        UiScaleValueText.Text = $"UI Scale: {scalePct}%";
+        FontSizeValueText.Text = $"Font Size: {_settings.FontSize:0.#} pt";
+        ChatOpacityValueText.Text = $"Chat Opacity: {opacityPct}%";
+
+        UiScaleBar.Value = _settings.UiScale;
+        FontSizeBar.Value = _settings.FontSize;
+        ChatOpacityBar.Value = _settings.ChatOpacity;
 
         UiScaleDownBtn.IsEnabled = _settings.UiScale > AppSettings.MinUiScale + 0.001;
         UiScaleUpBtn.IsEnabled = _settings.UiScale < AppSettings.MaxUiScale - 0.001;
         FontSizeDownBtn.IsEnabled = _settings.FontSize > AppSettings.MinFontSize + 0.001;
         FontSizeUpBtn.IsEnabled = _settings.FontSize < AppSettings.MaxFontSize - 0.001;
+        OpacityDownBtn.IsEnabled = _settings.ChatOpacity > AppSettings.MinChatOpacity + 0.001;
+        OpacityUpBtn.IsEnabled = _settings.ChatOpacity < AppSettings.MaxChatOpacity - 0.001;
 
-        SetPresetButtonActive(PresetSmallBtn, _settings.MatchesPreset(AppSettings.SmallUiScale, AppSettings.SmallFontSize));
-        SetPresetButtonActive(PresetNormalBtn, _settings.MatchesPreset(AppSettings.DefaultUiScale, AppSettings.DefaultFontSize));
-        SetPresetButtonActive(PresetLargeBtn, _settings.MatchesPreset(AppSettings.LargeUiScale, AppSettings.LargeFontSize));
+        SetJavaButtonActive(PresetSmallBtn, _settings.MatchesPreset(AppSettings.SmallUiScale, AppSettings.SmallFontSize));
+        SetJavaButtonActive(PresetNormalBtn, _settings.MatchesPreset(AppSettings.DefaultUiScale, AppSettings.DefaultFontSize));
+        SetJavaButtonActive(PresetLargeBtn, _settings.MatchesPreset(AppSettings.LargeUiScale, AppSettings.LargeFontSize));
 
         PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+        SetJavaButtonActive(PinMenuBtn, Topmost);
     }
 
-    private static void SetPresetButtonActive(Button btn, bool isActive)
+    private static void SetJavaButtonActive(Button btn, bool isActive)
     {
-        btn.Background = isActive ? PresetActiveBg : PresetDefaultBg;
-        btn.Foreground = isActive ? PresetActiveFg : PresetDefaultFg;
+        btn.Background = isActive ? JavaBtnActiveBg : JavaBtnDefaultBg;
+        btn.Foreground = isActive ? JavaBtnActiveFg : JavaBtnDefaultFg;
     }
 
     private void ChangeUiScale(double delta)
@@ -472,6 +562,12 @@ public partial class MainWindow : Window
     private void ChangeFontSize(double delta)
     {
         _settings.FontSize = Math.Round(_settings.FontSize + delta, 1);
+        ApplyDisplaySettings(save: true);
+    }
+
+    private void ChangeChatOpacity(double delta)
+    {
+        _settings.ChatOpacity = Math.Round(_settings.ChatOpacity + delta, 2);
         ApplyDisplaySettings(save: true);
     }
 
@@ -579,7 +675,8 @@ public partial class MainWindow : Window
         Width = wa.Width;
         Height = wa.Height;
         _isMaximized = true;
-        MaxBtn.Content = "][";
+        MaxIcon.Visibility = Visibility.Collapsed;
+        RestoreIcon.Visibility = Visibility.Visible;
         MaxBtn.ToolTip = "Restore Window";
     }
 
@@ -594,7 +691,8 @@ public partial class MainWindow : Window
             Height = _restoreBounds.Height;
         }
         _isMaximized = false;
-        MaxBtn.Content = "[]";
+        MaxIcon.Visibility = Visibility.Visible;
+        RestoreIcon.Visibility = Visibility.Collapsed;
         MaxBtn.ToolTip = "Maximize Window";
     }
 
@@ -683,6 +781,12 @@ public partial class MainWindow : Window
         SettingsPopup.IsOpen = !SettingsPopup.IsOpen;
     }
 
+    private void DoneSettingsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
+        ChatInput.Focus();
+    }
+
     private void UiScaleDownBtn_Click(object sender, RoutedEventArgs e) => ChangeUiScale(-AppSettings.UiScaleStep);
 
     private void UiScaleUpBtn_Click(object sender, RoutedEventArgs e) => ChangeUiScale(AppSettings.UiScaleStep);
@@ -690,6 +794,10 @@ public partial class MainWindow : Window
     private void FontSizeDownBtn_Click(object sender, RoutedEventArgs e) => ChangeFontSize(-AppSettings.FontSizeStep);
 
     private void FontSizeUpBtn_Click(object sender, RoutedEventArgs e) => ChangeFontSize(AppSettings.FontSizeStep);
+
+    private void OpacityDownBtn_Click(object sender, RoutedEventArgs e) => ChangeChatOpacity(-AppSettings.ChatOpacityStep);
+
+    private void OpacityUpBtn_Click(object sender, RoutedEventArgs e) => ChangeChatOpacity(AppSettings.ChatOpacityStep);
 
     private void PresetSmallBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -737,6 +845,42 @@ public partial class MainWindow : Window
     {
         SettingsPopup.IsOpen = false;
         ChatLog.Document.Blocks.Clear();
+        _autoScroll = true;
+        JumpBottomBtn.Visibility = Visibility.Collapsed;
+        ChatInput.Focus();
+    }
+
+    private void CopyLogMenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPopup.IsOpen = false;
+        var text = new TextRange(ChatLog.Document.ContentStart, ChatLog.Document.ContentEnd).Text.TrimEnd();
+        if (!string.IsNullOrEmpty(text))
+        {
+            Clipboard.SetText(text);
+            Emit(ChatLine.Single("[Chat] Seluruh log disalin ke clipboard.", ChatColor.Cyan));
+        }
+        ChatInput.Focus();
+    }
+
+    private void ChatScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        var atBottom = ChatScroll.ScrollableHeight <= 0 || ChatScroll.VerticalOffset >= ChatScroll.ScrollableHeight - 24;
+        _autoScroll = atBottom;
+        JumpBottomBtn.Visibility = atBottom ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void JumpBottomBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _autoScroll = true;
+        ChatScroll.ScrollToEnd();
+        JumpBottomBtn.Visibility = Visibility.Collapsed;
+        ChatInput.Focus();
+    }
+
+    private void ClearInputBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ResetCycling();
+        ChatInput.Text = string.Empty;
         ChatInput.Focus();
     }
 
@@ -755,6 +899,7 @@ public partial class MainWindow : Window
 
     private void ChatInput_TextChanged(object sender, TextChangedEventArgs e)
     {
+        UpdateInputEmptyState();
         if (_isProgrammaticEdit) return;
         ResetCycling();
         RefreshSuggestions();
@@ -801,6 +946,7 @@ public partial class MainWindow : Window
                         SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
                         _cycleEnd = s + ins.Length;
                     }
+                    UpdateBrigadierHint();
                     UpdateGhostHint();
                     e.Handled = true;
                 }
@@ -830,6 +976,7 @@ public partial class MainWindow : Window
                         SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
                         _cycleEnd = s + ins.Length;
                     }
+                    UpdateBrigadierHint();
                     UpdateGhostHint();
                     e.Handled = true;
                 }

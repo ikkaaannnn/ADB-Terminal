@@ -21,6 +21,11 @@ public sealed class AppSettings
     public const double LargeUiScale = 1.1;
     public const double LargeFontSize = 18.0;
 
+    public const double DefaultChatOpacity = 0.84;
+    public const double MinChatOpacity = 0.35;
+    public const double MaxChatOpacity = 1.0;
+    public const double ChatOpacityStep = 0.05;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
@@ -28,6 +33,7 @@ public sealed class AppSettings
 
     public double UiScale { get; set; } = DefaultUiScale;
     public double FontSize { get; set; } = DefaultFontSize;
+    public double ChatOpacity { get; set; } = DefaultChatOpacity;
     public bool AlwaysOnTop { get; set; } = true;
 
     public void ApplyPreset(double uiScale, double fontSize)
@@ -51,6 +57,11 @@ public sealed class AppSettings
             FontSize = DefaultFontSize;
         else
             FontSize = Math.Round(Math.Clamp(FontSize, MinFontSize, MaxFontSize), 1);
+
+        if (double.IsNaN(ChatOpacity) || double.IsInfinity(ChatOpacity))
+            ChatOpacity = DefaultChatOpacity;
+        else
+            ChatOpacity = Math.Round(Math.Clamp(ChatOpacity, MinChatOpacity, MaxChatOpacity), 2);
     }
 
     public static AppSettings Load()
