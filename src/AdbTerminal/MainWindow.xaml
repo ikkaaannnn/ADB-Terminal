@@ -8,12 +8,18 @@
         Topmost="True" WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip">
 
     <Window.Resources>
+        <System:Double xmlns:System="clr-namespace:System;assembly=mscorlib" x:Key="LogFontSize">15</System:Double>
+        <System:Double xmlns:System="clr-namespace:System;assembly=mscorlib" x:Key="InputFontSize">15.5</System:Double>
+        <System:Double xmlns:System="clr-namespace:System;assembly=mscorlib" x:Key="SuggestFontSize">14.5</System:Double>
+        <System:Double xmlns:System="clr-namespace:System;assembly=mscorlib" x:Key="UiFontSize">13.5</System:Double>
+        <System:Double xmlns:System="clr-namespace:System;assembly=mscorlib" x:Key="UiSmallFontSize">12</System:Double>
+
         <!-- Classic Minecraft Bedrock 3D Beveled Stone Button -->
         <Style x:Key="McBevelButton" TargetType="Button">
             <Setter Property="Background" Value="#C6C6C6"/>
             <Setter Property="Foreground" Value="#323232"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{StaticResource UiFontSize}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -47,7 +53,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#3E3E3E"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{StaticResource UiFontSize}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -75,10 +81,10 @@
     <Border Background="#C8080A0E" BorderBrush="#1A1A1A" BorderThickness="1" CornerRadius="0">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="34"/>
+                <RowDefinition Height="38"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="46"/>
+                <RowDefinition Height="50"/>
             </Grid.RowDefinitions>
 
             <!-- Top Header Bar (Minecraft Bedrock Light-Gray Stone Bar) -->
@@ -105,22 +111,22 @@
 
                             <!-- Center: Chat and Commands -->
                             <TextBlock Grid.Column="1" Text="Chat and Commands" Foreground="#383838"
-                                       FontFamily="{StaticResource McFont}" FontSize="13"
+                                       FontFamily="{StaticResource McFont}" FontSize="15"
                                        VerticalAlignment="Center" HorizontalAlignment="Center"/>
 
                             <!-- Right: Minimalist Flat Controls -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                                 <Button x:Name="StopBtn" Content="STOP" Click="StopBtn_Click" Visibility="Collapsed"
                                         Background="#C93A3A" Foreground="#FFFFFF" BorderBrush="#1A1A1A" BorderThickness="1"
-                                        FontFamily="{StaticResource McFont}" FontSize="10.5" Padding="7,2" Margin="0,0,4,0" Cursor="Hand"
+                                        FontFamily="{StaticResource McFont}" FontSize="{StaticResource UiSmallFontSize}" Padding="7,2" Margin="0,0,4,0" Cursor="Hand"
                                         ToolTip="Hentikan proses ADB yang sedang berjalan (Ctrl+C / /stop)"/>
                                 <Button x:Name="DevicePillBtn" Content="DEV: 0" Style="{StaticResource McHeaderFlatButton}"
-                                        Click="DevicePillBtn_Click" Padding="6,3" FontSize="10.5" Foreground="#206A20"
+                                        Click="DevicePillBtn_Click" Padding="6,3" FontSize="{StaticResource UiSmallFontSize}" Foreground="#206A20"
                                         ToolTip="Klik untuk melihat daftar perangkat (/dev list)"/>
                                 <Button x:Name="MinBtn" Content="_" Style="{StaticResource McHeaderFlatButton}"
-                                        Click="MinBtn_Click" Padding="7,3" FontSize="11" ToolTip="Minimize"/>
+                                        Click="MinBtn_Click" Padding="7,3" FontSize="12.5" ToolTip="Minimize"/>
                                 <Button x:Name="MaxBtn" Content="[]" Style="{StaticResource McHeaderFlatButton}"
-                                        Click="MaxBtn_Click" Padding="6,3" FontSize="11" ToolTip="Maximize Window"/>
+                                        Click="MaxBtn_Click" Padding="6,3" FontSize="12.5" ToolTip="Maximize Window"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -133,7 +139,7 @@
                 <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
                              VerticalAlignment="Bottom"
                              Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                             FontFamily="{StaticResource McFont}" FontSize="12.5" Padding="10,6"
+                             FontFamily="{StaticResource McFont}" FontSize="{StaticResource LogFontSize}" Padding="10,6"
                              VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
                              PreviewMouseWheel="ChatLog_PreviewMouseWheel"/>
             </ScrollViewer>
@@ -170,7 +176,7 @@
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding Label, Mode=OneWay}"
-                                               FontFamily="{StaticResource McFont}" FontSize="12.5">
+                                               FontFamily="{StaticResource McFont}" FontSize="{StaticResource SuggestFontSize}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -183,16 +189,16 @@
                                         </TextBlock.Style>
                                     </TextBlock>
                                     <TextBlock Grid.Column="1" Text=" - " Foreground="#CCCCCC"
-                                               FontFamily="{StaticResource McFont}" FontSize="12.5"/>
+                                               FontFamily="{StaticResource McFont}" FontSize="{StaticResource SuggestFontSize}"/>
                                     <TextBlock Grid.Column="2" Text="{Binding Tip, Mode=OneWay}" Foreground="#E8E8E8"
-                                               FontFamily="{StaticResource McFont}" FontSize="12.5" FontStyle="Italic"
+                                               FontFamily="{StaticResource McFont}" FontSize="{StaticResource SuggestFontSize}" FontStyle="Italic"
                                                TextTrimming="CharacterEllipsis"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock x:Name="MoreHint" Text="..." Foreground="#FFFFFF" FontFamily="{StaticResource McFont}"
-                               FontSize="12.5" Margin="8,0,0,2" Visibility="Collapsed"/>
+                               FontSize="{StaticResource SuggestFontSize}" Margin="8,0,0,2" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>
 
@@ -210,17 +216,17 @@
 
                             <!-- Button 1: Slash Command Quick Trigger (/) -->
                             <Button x:Name="SlashBtn" Grid.Column="0" Content="/" Style="{StaticResource McBevelButton}"
-                                    Width="38" Height="34" Margin="0,0,4,0" FontSize="15" Foreground="#383838"
+                                    Width="40" Height="38" Margin="0,0,4,0" FontSize="17" Foreground="#383838"
                                     Click="SlashBtn_Click" ToolTip="Mulai perintah (/)"/>
 
                             <!-- Button 2: Gear / Chat Settings -->
                             <Button x:Name="GearBtn" Grid.Column="1" Style="{StaticResource McBevelButton}"
-                                    Width="38" Height="34" Margin="0,0,5,0" Click="GearBtn_Click"
+                                    Width="40" Height="38" Margin="0,0,5,0" Click="GearBtn_Click"
                                     ToolTip="Pengaturan Chatbox (PIN, Clear, Devices, ADB)">
-                                <Grid Width="20" Height="20">
+                                <Grid Width="22" Height="22">
                                     <Path Data="M8,0 H12 V3 L14.1,3.9 L16.2,1.8 L19,4.6 L16.9,6.7 L17.8,8.8 H20.8 V12.8 H17.8 L16.9,14.9 L19,17 L16.2,19.8 L14.1,17.7 L12,18.6 V21.6 H8 V18.6 L5.9,17.7 L3.8,19.8 L1,17 L3.1,14.9 L2.2,12.8 H-0.8 V8.8 H2.2 L3.1,6.7 L1,4.6 L3.8,1.8 L5.9,3.9 L8,3 Z"
                                           Fill="#8FA1C2" Stroke="#2A3342" StrokeThickness="1.1" Stretch="Uniform"/>
-                                    <Ellipse Width="6.5" Height="6.5" Fill="#C6C6C6" Stroke="#2A3342" StrokeThickness="1.1"/>
+                                    <Ellipse Width="7" Height="7" Fill="#C6C6C6" Stroke="#2A3342" StrokeThickness="1.1"/>
                                 </Grid>
                             </Button>
 
@@ -230,9 +236,9 @@
                                     <Border BorderBrush="#7E7E7E" BorderThickness="0,0,1,1">
                                         <Grid VerticalAlignment="Center" Margin="8,0,8,0">
                                             <TextBlock x:Name="GhostText" Foreground="#9A9A9A" FontFamily="{StaticResource McFont}"
-                                                       FontSize="13" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
+                                                       FontSize="{StaticResource InputFontSize}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
                                             <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                                                     CaretBrush="#FFFFFF" FontFamily="{StaticResource McFont}" FontSize="13"
+                                                     CaretBrush="#FFFFFF" FontFamily="{StaticResource McFont}" FontSize="{StaticResource InputFontSize}"
                                                      VerticalAlignment="Center" TextChanged="ChatInput_TextChanged"
                                                      PreviewKeyDown="ChatInput_PreviewKeyDown"/>
                                         </Grid>
@@ -242,8 +248,8 @@
 
                             <!-- Right: Wide Send Button (Speech Bubble + Right Arrow) -->
                             <Button x:Name="SendBtn" Grid.Column="3" Style="{StaticResource McBevelButton}"
-                                    Width="76" Height="34" Click="SendBtn_Click" ToolTip="Kirim / Eksekusi (Enter)">
-                                <Grid Width="28" Height="20">
+                                    Width="78" Height="38" Click="SendBtn_Click" ToolTip="Kirim / Eksekusi (Enter)">
+                                <Grid Width="30" Height="22">
                                     <Path Data="M1,1 H27 V15 H11 L5,19 V15 H1 Z"
                                           Fill="#FFFFFF" Stroke="#2E2E2E" StrokeThickness="1.4" Stretch="Fill"/>
                                     <Path Data="M8,8 H18 M14,4.5 L18.5,8 L14,11.5"
@@ -260,17 +266,17 @@
                    VerticalOffset="-4" StaysOpen="False" AllowsTransparency="True">
                 <Border Background="#C6C6C6" BorderBrush="#1A1A1A" BorderThickness="2" Padding="4">
                     <Border BorderBrush="#FFFFFF" BorderThickness="1,1,0,0" Padding="4">
-                        <StackPanel Width="230">
+                        <StackPanel Width="250">
                             <TextBlock Text="CHAT SETTINGS" Foreground="#2E2E2E" FontFamily="{StaticResource McFont}"
-                                       FontSize="11.5" Margin="4,2,4,6"/>
+                                       FontSize="13" Margin="4,2,4,6"/>
                             <Button x:Name="PinMenuBtn" Content="Always On Top: ON" Style="{StaticResource McBevelButton}"
-                                    Height="28" FontSize="11" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
+                                    Height="30" FontSize="12.5" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
                             <Button x:Name="DevListMenuBtn" Content="Cek Devices (/dev list)" Style="{StaticResource McBevelButton}"
-                                    Height="28" FontSize="11" Margin="0,0,0,4" Click="DevListMenuBtn_Click"/>
+                                    Height="30" FontSize="12.5" Margin="0,0,0,4" Click="DevListMenuBtn_Click"/>
                             <Button x:Name="DevPathMenuBtn" Content="Info ADB (/dev path)" Style="{StaticResource McBevelButton}"
-                                    Height="28" FontSize="11" Margin="0,0,0,4" Click="DevPathMenuBtn_Click"/>
+                                    Height="30" FontSize="12.5" Margin="0,0,0,4" Click="DevPathMenuBtn_Click"/>
                             <Button x:Name="ClearMenuBtn" Content="Clear Chat (/clear-chat)" Style="{StaticResource McBevelButton}"
-                                    Height="28" FontSize="11" Click="ClearMenuBtn_Click"/>
+                                    Height="30" FontSize="12.5" Click="ClearMenuBtn_Click"/>
                         </StackPanel>
                     </Border>
                 </Border>
