@@ -22,6 +22,7 @@ public partial class MainWindow : Window
 
     private readonly AdbRunner _adb = new();
     private readonly CommandDispatcher _dispatcher;
+    private readonly AppSettings _settings;
     private readonly List<string> _history = new();
     private readonly DispatcherTimer _deviceTimer;
 
@@ -44,6 +45,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        _settings = AppSettings.Load();
+        Topmost = _settings.AlwaysOnTop;
+        ApplyDisplaySettings(save: false);
 
         _dispatcher = new CommandDispatcher(_adb);
         _adb.RunningStateChanged += OnRunningStateChanged;
@@ -403,8 +408,114 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyDisplaySettings(bool save)
+    {
+        _settings.Normalize();
+
+        UiScaleTransform.ScaleX = _settings.UiScale;
+        UiScaleTransform.ScaleY = _settings.UiScale;
+
+        Resources["LogFontSize"] = _settings.FontSize;
+        Resources["InputFontSize"] = _settings.FontSize + 0.5;
+        Resources["SuggestFontSize"] = Math.Max(9.0, _settings.FontSize - 0.5);
+
+        UpdateSettingsUiText();
+
+        if (save)
+        {
+            _settings.Save();
+        }
+    }
+
+    private static readonly SolidColorBrush PresetDefaultBg = MakeFrozenBrush("#C6C6C6");
+    private static readonly SolidColorBrush PresetDefaultFg = MakeFrozenBrush("#323232");
+    private static readonly SolidColorBrush PresetActiveBg = MakeFrozenBrush("#A8D8A8");
+    private static readonly SolidColorBrush PresetActiveFg = MakeFrozenBrush("#154715");
+
+    private static SolidColorBrush MakeFrozenBrush(string hex)
+    {
+        var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        b.Freeze();
+        return b;
+    }
+
+    private void UpdateSettingsUiText()
+    {
+        var pct = (int)Math.Round(_settings.UiScale * 100);
+        UiScaleValueText.Text = $"{pct}%";
+        FontSizeValueText.Text = $"{_settings.FontSize:0.#} pt";
+
+        UiScaleDownBtn.IsEnabled = _settings.UiScale > AppSettings.MinUiScale + 0.001;
+        UiScaleUpBtn.IsEnabled = _settings.UiScale < AppSettings.MaxUiScale - 0.001;
+        FontSizeDownBtn.IsEnabled = _settings.FontSize > AppSettings.MinFontSize + 0.001;
+        FontSizeUpBtn.IsEnabled = _settings.FontSize < AppSettings.MaxFontSize - 0.001;
+
+        SetPresetButtonActive(PresetSmallBtn, _settings.MatchesPreset(AppSettings.SmallUiScale, AppSettings.SmallFontSize));
+        SetPresetButtonActive(PresetNormalBtn, _settings.MatchesPreset(AppSettings.DefaultUiScale, AppSettings.DefaultFontSize));
+        SetPresetButtonActive(PresetLargeBtn, _settings.MatchesPreset(AppSettings.LargeUiScale, AppSettings.LargeFontSize));
+
+        PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+    }
+
+    private static void SetPresetButtonActive(Button btn, bool isActive)
+    {
+        btn.Background = isActive ? PresetActiveBg : PresetDefaultBg;
+        btn.Foreground = isActive ? PresetActiveFg : PresetDefaultFg;
+    }
+
+    private void ChangeUiScale(double delta)
+    {
+        _settings.UiScale = Math.Round(_settings.UiScale + delta, 1);
+        ApplyDisplaySettings(save: true);
+    }
+
+    private void ChangeFontSize(double delta)
+    {
+        _settings.FontSize = Math.Round(_settings.FontSize + delta, 1);
+        ApplyDisplaySettings(save: true);
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var mods = Keyboard.Modifiers;
+        if ((mods & ModifierKeys.Control) == 0 || (mods & ModifierKeys.Alt) != 0)
+            return;
+
+        var isShift = (mods & ModifierKeys.Shift) != 0;
+
+        if (e.Key is Key.OemPlus or Key.Add)
+        {
+            if (isShift) ChangeUiScale(AppSettings.UiScaleStep);
+            else ChangeFontSize(AppSettings.FontSizeStep);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.OemMinus or Key.Subtract)
+        {
+            if (isShift) ChangeUiScale(-AppSettings.UiScaleStep);
+            else ChangeFontSize(-AppSettings.FontSizeStep);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.D0 or Key.NumPad0)
+        {
+            if (isShift) _settings.UiScale = AppSettings.DefaultUiScale;
+            else _settings.FontSize = AppSettings.DefaultFontSize;
+            ApplyDisplaySettings(save: true);
+            e.Handled = true;
+        }
+    }
+
     private void ChatLog_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                ChangeUiScale(e.Delta > 0 ? AppSettings.UiScaleStep : -AppSettings.UiScaleStep);
+            else
+                ChangeFontSize(e.Delta > 0 ? AppSettings.FontSizeStep : -AppSettings.FontSizeStep);
+            e.Handled = true;
+            return;
+        }
+
         ChatScroll.ScrollToVerticalOffset(ChatScroll.VerticalOffset - e.Delta);
         e.Handled = true;
     }
@@ -568,14 +679,42 @@ public partial class MainWindow : Window
 
     private void GearBtn_Click(object sender, RoutedEventArgs e)
     {
-        PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+        UpdateSettingsUiText();
         SettingsPopup.IsOpen = !SettingsPopup.IsOpen;
+    }
+
+    private void UiScaleDownBtn_Click(object sender, RoutedEventArgs e) => ChangeUiScale(-AppSettings.UiScaleStep);
+
+    private void UiScaleUpBtn_Click(object sender, RoutedEventArgs e) => ChangeUiScale(AppSettings.UiScaleStep);
+
+    private void FontSizeDownBtn_Click(object sender, RoutedEventArgs e) => ChangeFontSize(-AppSettings.FontSizeStep);
+
+    private void FontSizeUpBtn_Click(object sender, RoutedEventArgs e) => ChangeFontSize(AppSettings.FontSizeStep);
+
+    private void PresetSmallBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.ApplyPreset(AppSettings.SmallUiScale, AppSettings.SmallFontSize);
+        ApplyDisplaySettings(save: true);
+    }
+
+    private void PresetNormalBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.ApplyPreset(AppSettings.DefaultUiScale, AppSettings.DefaultFontSize);
+        ApplyDisplaySettings(save: true);
+    }
+
+    private void PresetLargeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.ApplyPreset(AppSettings.LargeUiScale, AppSettings.LargeFontSize);
+        ApplyDisplaySettings(save: true);
     }
 
     private void PinMenuBtn_Click(object sender, RoutedEventArgs e)
     {
         Topmost = !Topmost;
-        PinMenuBtn.Content = Topmost ? "Always On Top: ON" : "Always On Top: OFF";
+        _settings.AlwaysOnTop = Topmost;
+        _settings.Save();
+        UpdateSettingsUiText();
         SettingsPopup.IsOpen = false;
         ChatInput.Focus();
     }
