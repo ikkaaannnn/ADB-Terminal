@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -16,9 +17,16 @@ public partial class MainWindow : Window
 {
     private const int MaxChatParagraphs = 2000;
     private const uint MonitorDefaultToNearest = 0x00000002;
+    private const int MaxVisibleSuggestions = 10;
 
+    // Authentic Minecraft Java Edition 16-color chat palette
     private static readonly IReadOnlyDictionary<ChatColor, SolidColorBrush> BrushesByColor =
         CreateFrozenBrushes();
+
+    private static readonly SolidColorBrush JavaBtnDefaultBg = MakeFrozenBrush("#6E6E6E");
+    private static readonly SolidColorBrush JavaBtnDefaultFg = MakeFrozenBrush("#E0E0E0");
+    private static readonly SolidColorBrush JavaBtnActiveBg = MakeFrozenBrush("#3A6E3A");
+    private static readonly SolidColorBrush JavaBtnActiveFg = MakeFrozenBrush("#55FF55");
 
     private readonly AdbRunner _adb = new();
     private readonly CommandDispatcher _dispatcher;
@@ -26,6 +34,7 @@ public partial class MainWindow : Window
     private readonly List<string> _history = new();
     private readonly DispatcherTimer _deviceTimer;
 
+    private Typeface? _mcTypeface;
     private int _historyIndex;
     private SuggestionResult _lastSuggestions = new();
     private bool _isExecuting;
@@ -60,39 +69,23 @@ public partial class MainWindow : Window
         ChatLog.Document.Blocks.Clear();
         AppendLine(ChatLine.Of(
             new ChatSegment("[Help] ", ChatColor.Cyan),
-            new ChatSegment("Minecraft Java Chat & Commands siap! Ketik ", ChatColor.Gray),
+            new ChatSegment("Minecraft Java Chat siap! Ketik ", ChatColor.Gray),
             new ChatSegment("/", ChatColor.Yellow),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
-            new ChatSegment("Tab / Shift+Tab", ChatColor.Cyan),
-            new ChatSegment(" cycle, ", ChatColor.Gray),
+            new ChatSegment("Tab", ChatColor.Cyan),
+            new ChatSegment(" autocomplete, ", ChatColor.Gray),
             new ChatSegment("/help", ChatColor.Yellow),
             new ChatSegment(" untuk panduan.", ChatColor.Gray)));
 
         Loaded += async (_, _) =>
         {
+            UpdateChatContainerBounds();
             ChatInput.Focus();
-            var (sourceLabel, edPath, atPath, sgPath) = await Task.Run(() =>
+            await Task.Run(() =>
             {
-                var adbSrc = _adb.AdbSourceLabel;
                 AdbRunner.EnsureToolsExtracted();
                 AdbRunner.EnsureAllWorkspaceFolders();
-                var ed = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
-                var (_, at) = AdbRunner.ResolveApktool();
-                var sg = AdbRunner.ResolveJarTool("APKSIGNER_JAR", "uber-apk-signer.jar", "uber-apk-signer*.jar", "apksigner*.jar");
-                return (adbSrc, ed, at, sg);
             });
-            AppendLine(ChatLine.Of(
-                new ChatSegment("[ADB] ", ChatColor.Green),
-                new ChatSegment($"Platform Tools: {sourceLabel}", ChatColor.DarkCyan)));
-            AppendLine(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment(edPath ?? "Belum ditemukan (/apkeditor path)", edPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
-            AppendLine(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment(atPath ?? "Belum ditemukan (/apktool path)", atPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
-            AppendLine(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment(sgPath ?? "Belum ditemukan (/apksigner path)", sgPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
             await RefreshDeviceCountAsync();
             _deviceTimer.Start();
         };
@@ -106,28 +99,27 @@ public partial class MainWindow : Window
 
     private static IReadOnlyDictionary<ChatColor, SolidColorBrush> CreateFrozenBrushes()
     {
-        var map = new Dictionary<ChatColor, SolidColorBrush>
+        return new Dictionary<ChatColor, SolidColorBrush>
         {
-            [ChatColor.Green] = MakeBrush("#55FF55"),
-            [ChatColor.DarkGreen] = MakeBrush("#00AA00"),
-            [ChatColor.Yellow] = MakeBrush("#FFFF55"),
-            [ChatColor.Cyan] = MakeBrush("#55FFFF"),
-            [ChatColor.DarkCyan] = MakeBrush("#00AAAA"),
-            [ChatColor.Red] = MakeBrush("#FF5555"),
-            [ChatColor.DarkRed] = MakeBrush("#AA0000"),
-            [ChatColor.Magenta] = MakeBrush("#FF55FF"),
-            [ChatColor.Gray] = MakeBrush("#AAAAAA"),
-            [ChatColor.DarkGray] = MakeBrush("#777777"),
-            [ChatColor.White] = MakeBrush("#FFFFFF")
+            [ChatColor.Green] = MakeFrozenBrush("#55FF55"),
+            [ChatColor.DarkGreen] = MakeFrozenBrush("#00AA00"),
+            [ChatColor.Yellow] = MakeFrozenBrush("#FFFF55"),
+            [ChatColor.Cyan] = MakeFrozenBrush("#55FFFF"),
+            [ChatColor.DarkCyan] = MakeFrozenBrush("#00AAAA"),
+            [ChatColor.Red] = MakeFrozenBrush("#FF5555"),
+            [ChatColor.DarkRed] = MakeFrozenBrush("#AA0000"),
+            [ChatColor.Magenta] = MakeFrozenBrush("#FF55FF"),
+            [ChatColor.Gray] = MakeFrozenBrush("#AAAAAA"),
+            [ChatColor.DarkGray] = MakeFrozenBrush("#6E6E6E"),
+            [ChatColor.White] = MakeFrozenBrush("#FFFFFF")
         };
-        return map;
+    }
 
-        static SolidColorBrush MakeBrush(string hex)
-        {
-            var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
-            b.Freeze();
-            return b;
-        }
+    private static SolidColorBrush MakeFrozenBrush(string hex)
+    {
+        var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        b.Freeze();
+        return b;
     }
 
     private void OnRunningStateChanged(bool isRunning)
@@ -152,7 +144,7 @@ public partial class MainWindow : Window
             else
             {
                 DeviceStatusDot.Fill = BrushesByColor[ChatColor.Gray];
-                DevicePillText.Foreground = BrushesByColor[ChatColor.White];
+                DevicePillText.Foreground = BrushesByColor[ChatColor.Gray];
             }
         }
         catch
@@ -177,7 +169,14 @@ public partial class MainWindow : Window
 
     private void AppendLine(ChatLine line)
     {
-        var para = new Paragraph { Margin = new Thickness(0, 1.5, 0, 1.5) };
+        // Zero vertical margin between lines so chat lines form a seamless Minecraft Java black rectangle
+        var para = new Paragraph
+        {
+            Margin = new Thickness(0),
+            LineHeight = _settings.FontSize + 4.0,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight
+        };
+
         foreach (var seg in line.Segments)
         {
             var run = new Run(seg.Text)
@@ -200,11 +199,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateChatContainerBounds()
+    {
+        var scale = Math.Max(0.7, _settings.UiScale);
+        var logicalWidth = ActualWidth > 0 ? (ActualWidth / scale) : Width;
+        var logicalHeight = ActualHeight > 0 ? (ActualHeight / scale) : Height;
+
+        // Authentic bottom-left Minecraft Java chat box width & max height
+        ChatContainer.MaxWidth = Math.Max(420, Math.Min(860, logicalWidth - 16));
+        ChatContainer.MaxHeight = Math.Max(160, logicalHeight - 72);
+    }
+
     private void UpdateInputEmptyState()
     {
-        var isEmpty = string.IsNullOrEmpty(ChatInput.Text);
-        PlaceholderText.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
-        ClearInputBtn.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
+        PlaceholderText.Visibility = string.IsNullOrEmpty(ChatInput.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void SetInputProgrammatically(string text, int caretIndex)
@@ -229,6 +239,46 @@ public partial class MainWindow : Window
         _cycleIndex = 0;
         _cycleStart = 0;
         _cycleEnd = 0;
+    }
+
+    private double MeasureInputTextWidth(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+
+        _mcTypeface ??= new Typeface(
+            ChatInput.FontFamily,
+            ChatInput.FontStyle,
+            ChatInput.FontWeight,
+            ChatInput.FontStretch);
+
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var ft = new FormattedText(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            _mcTypeface,
+            ChatInput.FontSize,
+            Brushes.White,
+            dpi);
+        return ft.WidthIncludingTrailingWhitespace;
+    }
+
+    private void UpdateBrigadierPosition()
+    {
+        var buf = ChatInput.Text;
+        var tokenStart = _isCycling
+            ? _cycleStart
+            : Math.Clamp(_lastSuggestions.TokenStart, 0, buf.Length);
+
+        var prefixBeforeToken = tokenStart > 0 ? buf[..tokenStart] : string.Empty;
+        var textOffsetX = MeasureInputTextWidth(prefixBeforeToken);
+
+        var scale = Math.Max(0.7, _settings.UiScale);
+        var logicalWidth = ActualWidth > 0 ? (ActualWidth / scale) : Width;
+        var maxLeft = Math.Max(4, logicalWidth - 260);
+        var leftOffset = Math.Clamp(4 + textOffsetX, 4, maxLeft);
+
+        BrigadierOverlay.Margin = new Thickness(leftOffset, 0, 4, 0);
     }
 
     private void UpdateBrigadierHint()
@@ -265,14 +315,23 @@ public partial class MainWindow : Window
                 BrigadierCmdText.Foreground = BrushesByColor[ChatColor.Cyan];
                 BrigadierArgsText.Text = $" — {entry.Desc}";
             }
+
+            // Append selected candidate's description cleanly if an item is highlighted
+            if (SuggestBox.Visibility == Visibility.Visible
+                && SuggestList.SelectedItem is SuggestionItem selected
+                && !string.IsNullOrWhiteSpace(selected.Tip))
+            {
+                BrigadierArgsText.Text += $"  ({selected.Tip})";
+            }
+
             BrigadierHintBox.Visibility = Visibility.Visible;
             return;
         }
 
-        // Jika sudah mengetik spasi setelah command yang tidak dikenal -> merah ala error parser Brigadier Java
+        // Authentic Minecraft Java Brigadier red error line for unknown command
         if (hasTrailingSpace || tokens.Count > 1)
         {
-            BrigadierCmdText.Text = $"Unknown command: {firstToken}";
+            BrigadierCmdText.Text = $"Unknown or incomplete command: {firstToken}";
             BrigadierCmdText.Foreground = BrushesByColor[ChatColor.Red];
             BrigadierArgsText.Text = " (ketik /help)";
             BrigadierHintBox.Visibility = Visibility.Visible;
@@ -335,22 +394,40 @@ public partial class MainWindow : Window
             SuggestList.ItemsSource = sug.Items;
             SuggestList.SelectedIndex = 0;
             SuggestBox.Visibility = Visibility.Visible;
-            MoreHint.Visibility = sug.Items.Count > 14 ? Visibility.Visible : Visibility.Collapsed;
+            MoreTopHint.Visibility = Visibility.Collapsed;
+            MoreHint.Visibility = sug.Items.Count > MaxVisibleSuggestions ? Visibility.Visible : Visibility.Collapsed;
         }
         else
         {
             SuggestList.ItemsSource = null;
             SuggestBox.Visibility = Visibility.Collapsed;
+            MoreTopHint.Visibility = Visibility.Collapsed;
             MoreHint.Visibility = Visibility.Collapsed;
         }
 
+        UpdateBrigadierPosition();
         UpdateBrigadierHint();
         UpdateGhostHint();
     }
 
+    private void UpdateOverflowIndicators()
+    {
+        var count = SuggestList.Items.Count;
+        if (count <= MaxVisibleSuggestions)
+        {
+            MoreTopHint.Visibility = Visibility.Collapsed;
+            MoreHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var idx = Math.Max(0, SuggestList.SelectedIndex);
+        MoreTopHint.Visibility = idx >= MaxVisibleSuggestions ? Visibility.Visible : Visibility.Collapsed;
+        MoreHint.Visibility = idx < count - 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void HandleTabCompletion(bool reverse)
     {
-        // Mode 1: Sudah dalam siklus Tab -> ganti token in-place ke kandidat berikutnya/sebelumnya
+        // Mode 1: Already cycling -> swap token in-place to next/prev candidate
         if (_isCycling && _cycleItems.Count > 0)
         {
             _cycleIndex = reverse
@@ -368,6 +445,7 @@ public partial class MainWindow : Window
 
             SuggestList.SelectedIndex = _cycleIndex;
             SuggestList.ScrollIntoView(chosen);
+            UpdateOverflowIndicators();
             UpdateBrigadierHint();
             UpdateGhostHint();
             return;
@@ -378,7 +456,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Mode 2: Hanya 1 saran cocok -> langsung lengkapi + spasi agar argumen berikutnya muncul
+        // Mode 2: Single match -> complete immediately + trailing space
         if (_lastSuggestions.Items.Count == 1)
         {
             var only = _lastSuggestions.Items[0];
@@ -395,7 +473,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Mode 3: Banyak saran -> mulai siklus Tab ala Minecraft Brigadier tanpa spasi akhir
+        // Mode 3: Multiple matches -> start Minecraft Java Brigadier Tab-cycling
         _isCycling = true;
         _cycleItems = _lastSuggestions.Items;
         var curSelected = SuggestList.SelectedIndex >= 0 ? SuggestList.SelectedIndex : 0;
@@ -413,6 +491,7 @@ public partial class MainWindow : Window
         SetInputProgrammatically(replaced, _cycleEnd);
         SuggestList.SelectedIndex = _cycleIndex;
         SuggestList.ScrollIntoView(firstChosen);
+        UpdateOverflowIndicators();
         UpdateBrigadierHint();
         UpdateGhostHint();
     }
@@ -494,12 +573,23 @@ public partial class MainWindow : Window
         UiScaleTransform.ScaleX = _settings.UiScale;
         UiScaleTransform.ScaleY = _settings.UiScale;
         BackdropLayer.Opacity = _settings.ChatOpacity;
+        InputBarContainer.Opacity = Math.Max(0.75, _settings.ChatOpacity);
 
         Resources["LogFontSize"] = _settings.FontSize;
-        Resources["InputFontSize"] = _settings.FontSize + 0.5;
+        Resources["InputFontSize"] = _settings.FontSize;
         Resources["SuggestFontSize"] = Math.Max(9.0, _settings.FontSize - 0.5);
 
+        foreach (var block in ChatLog.Document.Blocks)
+        {
+            if (block is Paragraph p)
+            {
+                p.LineHeight = _settings.FontSize + 4.0;
+            }
+        }
+
+        UpdateChatContainerBounds();
         UpdateSettingsUiText();
+        UpdateBrigadierPosition();
 
         if (save)
         {
@@ -507,24 +597,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private static readonly SolidColorBrush JavaBtnDefaultBg = MakeFrozenBrush("#6E6E6E");
-    private static readonly SolidColorBrush JavaBtnDefaultFg = MakeFrozenBrush("#FFFFFF");
-    private static readonly SolidColorBrush JavaBtnActiveBg = MakeFrozenBrush("#3A6E3A");
-    private static readonly SolidColorBrush JavaBtnActiveFg = MakeFrozenBrush("#55FF55");
-
-    private static SolidColorBrush MakeFrozenBrush(string hex)
-    {
-        var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
-        b.Freeze();
-        return b;
-    }
-
     private void UpdateSettingsUiText()
     {
         var scalePct = (int)Math.Round(_settings.UiScale * 100);
         var opacityPct = (int)Math.Round(_settings.ChatOpacity * 100);
 
-        UiScaleValueText.Text = $"UI Scale: {scalePct}%";
+        UiScaleValueText.Text = $"Chat Scale: {scalePct}%";
         FontSizeValueText.Text = $"Font Size: {_settings.FontSize:0.#} pt";
         ChatOpacityValueText.Text = $"Chat Opacity: {opacityPct}%";
 
@@ -571,15 +649,33 @@ public partial class MainWindow : Window
         ApplyDisplaySettings(save: true);
     }
 
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateChatContainerBounds();
+        UpdateBrigadierPosition();
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1)
+        {
+            OpenChatSettings();
+            e.Handled = true;
+            return;
+        }
+
         var mods = Keyboard.Modifiers;
         if ((mods & ModifierKeys.Control) == 0 || (mods & ModifierKeys.Alt) != 0)
             return;
 
         var isShift = (mods & ModifierKeys.Shift) != 0;
 
-        if (e.Key is Key.OemPlus or Key.Add)
+        if (e.Key == Key.OemComma)
+        {
+            OpenChatSettings();
+            e.Handled = true;
+        }
+        else if (e.Key is Key.OemPlus or Key.Add)
         {
             if (isShift) ChangeUiScale(AppSettings.UiScaleStep);
             else ChangeFontSize(AppSettings.FontSizeStep);
@@ -614,6 +710,16 @@ public partial class MainWindow : Window
 
         ChatScroll.ScrollToVerticalOffset(ChatScroll.VerticalOffset - e.Delta);
         e.Handled = true;
+    }
+
+    private void RootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Drag window from transparent/empty backdrop area while keeping chat input focused
+        if (e.OriginalSource == RootGrid || e.OriginalSource == RootLayout)
+        {
+            HeaderBar_MouseLeftButtonDown(sender, e);
+            ChatInput.Focus();
+        }
     }
 
     private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -748,6 +854,12 @@ public partial class MainWindow : Window
         public int bottom;
     }
 
+    private void OpenChatSettings()
+    {
+        UpdateSettingsUiText();
+        SettingsPopup.IsOpen = !SettingsPopup.IsOpen;
+    }
+
     private async void DevicePillBtn_Click(object sender, RoutedEventArgs e)
     {
         await ExecuteInputAsync("/dev list");
@@ -760,25 +872,12 @@ public partial class MainWindow : Window
         ChatInput.Focus();
     }
 
-    private void SlashBtn_Click(object sender, RoutedEventArgs e)
-    {
-        ResetCycling();
-        if (string.IsNullOrEmpty(ChatInput.Text))
-        {
-            ChatInput.Text = "/";
-        }
-        else if (!ChatInput.Text.StartsWith('/'))
-        {
-            ChatInput.Text = "/" + ChatInput.Text;
-        }
-        ChatInput.CaretIndex = ChatInput.Text.Length;
-        ChatInput.Focus();
-    }
+    private void GearBtn_Click(object sender, RoutedEventArgs e) => OpenChatSettings();
 
-    private void GearBtn_Click(object sender, RoutedEventArgs e)
+    private void ContextSettingsMenuBtn_Click(object sender, RoutedEventArgs e)
     {
         UpdateSettingsUiText();
-        SettingsPopup.IsOpen = !SettingsPopup.IsOpen;
+        SettingsPopup.IsOpen = true;
     }
 
     private void DoneSettingsBtn_Click(object sender, RoutedEventArgs e)
@@ -877,22 +976,6 @@ public partial class MainWindow : Window
         ChatInput.Focus();
     }
 
-    private void ClearInputBtn_Click(object sender, RoutedEventArgs e)
-    {
-        ResetCycling();
-        ChatInput.Text = string.Empty;
-        ChatInput.Focus();
-    }
-
-    private async void SendBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var line = ChatInput.Text;
-        ResetCycling();
-        ChatInput.Text = string.Empty;
-        ChatInput.Focus();
-        await ExecuteInputAsync(line);
-    }
-
     private void MinBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void MaxBtn_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
@@ -903,6 +986,18 @@ public partial class MainWindow : Window
         if (_isProgrammaticEdit) return;
         ResetCycling();
         RefreshSuggestions();
+    }
+
+    private void ChatInput_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateGhostHint();
+    }
+
+    private void SuggestList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateOverflowIndicators();
+        UpdateBrigadierHint();
+        UpdateGhostHint();
     }
 
     private void SuggestList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => CompleteClickedSuggestion();
@@ -946,6 +1041,7 @@ public partial class MainWindow : Window
                         SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
                         _cycleEnd = s + ins.Length;
                     }
+                    UpdateOverflowIndicators();
                     UpdateBrigadierHint();
                     UpdateGhostHint();
                     e.Handled = true;
@@ -976,6 +1072,7 @@ public partial class MainWindow : Window
                         SetInputProgrammatically(string.Concat(buf[..s], ins, buf[en..]), s + ins.Length);
                         _cycleEnd = s + ins.Length;
                     }
+                    UpdateOverflowIndicators();
                     UpdateBrigadierHint();
                     UpdateGhostHint();
                     e.Handled = true;
@@ -1013,6 +1110,12 @@ public partial class MainWindow : Window
                 if (SettingsPopup.IsOpen)
                 {
                     SettingsPopup.IsOpen = false;
+                }
+                else if (SuggestBox.Visibility == Visibility.Visible)
+                {
+                    SuggestBox.Visibility = Visibility.Collapsed;
+                    BrigadierHintBox.Visibility = Visibility.Collapsed;
+                    GhostText.Text = string.Empty;
                 }
                 else if (ChatInput.Text.Length > 0)
                 {

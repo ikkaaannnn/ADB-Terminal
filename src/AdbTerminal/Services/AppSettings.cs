@@ -31,6 +31,15 @@ public sealed class AppSettings
         WriteIndented = true
     };
 
+    private static readonly string[] CandidatePaths =
+    {
+        Path.Combine(AppContext.BaseDirectory, "settings.json"),
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ADB-Terminal",
+            "settings.json")
+    };
+
     public double UiScale { get; set; } = DefaultUiScale;
     public double FontSize { get; set; } = DefaultFontSize;
     public double ChatOpacity { get; set; } = DefaultChatOpacity;
@@ -48,31 +57,20 @@ public sealed class AppSettings
 
     public void Normalize()
     {
-        if (double.IsNaN(UiScale) || double.IsInfinity(UiScale))
-            UiScale = DefaultUiScale;
-        else
-            UiScale = Math.Round(Math.Clamp(UiScale, MinUiScale, MaxUiScale), 1);
-
-        if (double.IsNaN(FontSize) || double.IsInfinity(FontSize))
-            FontSize = DefaultFontSize;
-        else
-            FontSize = Math.Round(Math.Clamp(FontSize, MinFontSize, MaxFontSize), 1);
-
-        if (double.IsNaN(ChatOpacity) || double.IsInfinity(ChatOpacity))
-            ChatOpacity = DefaultChatOpacity;
-        else
-            ChatOpacity = Math.Round(Math.Clamp(ChatOpacity, MinChatOpacity, MaxChatOpacity), 2);
+        UiScale = NormalizeValue(UiScale, DefaultUiScale, MinUiScale, MaxUiScale, 1);
+        FontSize = NormalizeValue(FontSize, DefaultFontSize, MinFontSize, MaxFontSize, 1);
+        ChatOpacity = NormalizeValue(ChatOpacity, DefaultChatOpacity, MinChatOpacity, MaxChatOpacity, 2);
     }
 
     public static AppSettings Load()
     {
-        foreach (var path in GetCandidatePaths())
+        foreach (var path in CandidatePaths)
         {
             try
             {
                 if (!File.Exists(path)) continue;
-                var json = File.ReadAllText(path);
-                var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+                using var stream = File.OpenRead(path);
+                var loaded = JsonSerializer.Deserialize<AppSettings>(stream);
                 if (loaded is not null)
                 {
                     loaded.Normalize();
@@ -91,10 +89,11 @@ public sealed class AppSettings
     public void Save()
     {
         Normalize();
-        var json = JsonSerializer.Serialize(this, JsonOptions);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(this, JsonOptions);
 
-        foreach (var path in GetCandidatePaths())
+        foreach (var path in CandidatePaths)
         {
+            var tempPath = path + ".tmp";
             try
             {
                 var dir = Path.GetDirectoryName(path);
@@ -102,22 +101,20 @@ public sealed class AppSettings
                 {
                     Directory.CreateDirectory(dir);
                 }
-                File.WriteAllText(path, json);
+
+                // Tulis ke file sementara lalu rename secara atomik agar konfigurasi tidak korup saat crash
+                File.WriteAllBytes(tempPath, payload);
+                File.Move(tempPath, path, overwrite: true);
                 return;
             }
             catch
             {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
                 // Fallback ke %LOCALAPPDATA%\ADB-Terminal jika folder aplikasi read-only
             }
         }
     }
 
-    private static string[] GetCandidatePaths() => new[]
-    {
-        Path.Combine(AppContext.BaseDirectory, "settings.json"),
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ADB-Terminal",
-            "settings.json")
-    };
+    private static double NormalizeValue(double value, double fallback, double min, double max, int digits) =>
+        double.IsFinite(value) ? Math.Round(Math.Clamp(value, min, max), digits) : fallback;
 }

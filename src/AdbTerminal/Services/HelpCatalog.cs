@@ -11,7 +11,8 @@ public static class HelpCatalog
         {
             ["/adb"] = "/help",
             ["/set"] = "/gamerule",
-            ["/sign"] = "/apksigner"
+            ["/sign"] = "/apksigner",
+            ["/fb"] = "/fastboot"
         };
 
     public static readonly IReadOnlyList<CommandHelpEntry> Entries = new List<CommandHelpEntry>
@@ -103,6 +104,14 @@ public static class HelpCatalog
                 new("path", "Tampilkan lokasi adb.exe, folder ADB\\..., & versi Platform Tools yang aktif")
             },
             Examples = new[] { "/dev list", "/dev path", "/dev wifi 192.168.1.10", "/dev reload" }
+        },
+        new()
+        {
+            Command = "/tools",
+            Category = "Koneksi & Perangkat",
+            Usage = "/tools",
+            Desc = "Tampilkan status & lokasi semua tool pendukung (ADB, APKEditor, Apktool, APKSigner).",
+            Examples = new[] { "/tools" }
         },
         new()
         {
@@ -347,6 +356,37 @@ public static class HelpCatalog
         },
         new()
         {
+            Command = "/fastboot",
+            Category = "Fastboot & Bootloader",
+            Usage = "/fastboot <devices|reboot|getvar|flash|boot|erase|format|oem|flashing|set_active|raw|path> [args...]",
+            Desc = "Kelola perangkat dalam mode Fastboot/Bootloader (flash, boot, erase, oem, set_active).",
+            Aliases = new[] { "/fb" },
+            Subs = new()
+            {
+                new("devices", "Tampilkan daftar perangkat tersambung dalam mode Fastboot (fastboot devices -l)"),
+                new("reboot [bootloader|recovery|fastboot]", "Reboot perangkat dari mode Fastboot ke sistem/bootloader/recovery"),
+                new("getvar <all|nama_var>", "Tampilkan variabel bootloader (all, product, unlocked, dll)"),
+                new("flash <partisi> <file_img>", "Flash file image (.img) ke partisi tertentu (boot, recovery, system, dll)"),
+                new("boot <file_img>", "Boot sementara file image (.img) tanpa mem-flash"),
+                new("erase <partisi>", "Hapus/erase partisi tertentu (cache, userdata, dll)"),
+                new("format <partisi>", "Format partisi tertentu (userdata, cache)"),
+                new("oem <unlock|lock|device-info|cmd...>", "Kirim perintah OEM bootloader (unlock, lock, device-info)"),
+                new("flashing <unlock|lock|unlock_critical>", "Lock/unlock bootloader standar Android modern"),
+                new("set_active <a|b>", "Pindah slot aktif pada perangkat berarsitektur A/B"),
+                new("raw <args...>", "Kirim argumen mentah langsung ke fastboot.exe"),
+                new("path", "Tampilkan lokasi fastboot.exe yang aktif")
+            },
+            Examples = new[]
+            {
+                "/fastboot devices",
+                "/fastboot flash boot boot.img",
+                "/fastboot boot twrp.img",
+                "/fastboot getvar all",
+                "/fb reboot"
+            }
+        },
+        new()
+        {
             Command = "/apkeditor",
             Category = "APKEditor (APKEditor.jar)",
             Usage = "/apkeditor <d|b|m|p|x|info|raw|path> <input> [-o <out>] [args...]",
@@ -421,11 +461,23 @@ public static class HelpCatalog
     private static readonly Dictionary<string, CommandHelpEntry> ByCommand =
         Entries.ToDictionary(e => e.Command, StringComparer.OrdinalIgnoreCase);
 
+    private static readonly Dictionary<CommandHelpEntry, string> SubSummaries =
+        Entries.Where(e => e.Subs.Count > 0)
+               .ToDictionary(e => e, e => string.Join(", ", e.Subs.Select(s => s.Key)));
+
+    private static readonly Lazy<ChatLine[]> CachedAllHelpLines = new(BuildAllHelpLines);
+
     public static int TotalPages => (int)Math.Ceiling(Entries.Count / (double)PageSize);
 
     public static bool TryResolve(string rawCommand, out CommandHelpEntry? entry)
     {
-        var key = rawCommand.StartsWith('/') ? rawCommand.ToLowerInvariant() : $"/{rawCommand.ToLowerInvariant()}";
+        if (string.IsNullOrEmpty(rawCommand))
+        {
+            entry = null;
+            return false;
+        }
+
+        var key = rawCommand[0] == '/' ? rawCommand : $"/{rawCommand}";
         if (AliasMap.TryGetValue(key, out var resolved))
         {
             key = resolved;
@@ -435,7 +487,10 @@ public static class HelpCatalog
 
     public static List<ChatLine> RenderError(string message, string? preview = null)
     {
-        var lines = new List<ChatLine> { ChatLine.Single(message, ChatColor.Red) };
+        var lines = new List<ChatLine>(string.IsNullOrEmpty(preview) ? 1 : 2)
+        {
+            ChatLine.Single(message, ChatColor.Red)
+        };
         if (!string.IsNullOrEmpty(preview))
         {
             lines.Add(ChatLine.Of(
@@ -448,55 +503,11 @@ public static class HelpCatalog
     public static List<ChatLine> RenderHelp(string? topic)
     {
         var trimmed = (topic ?? "all").Trim();
-        var lines = new List<ChatLine>();
 
-        // 1. All categorized overview
+        // 1. All categorized overview (di-cache karena data katalog statis)
         if (string.IsNullOrEmpty(trimmed) || trimmed.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            lines.Add(ChatLine.Of(
-                new ChatSegment("[Help] ", ChatColor.Cyan),
-                new ChatSegment("=== BANTUAN LENGKAP PLATFORM TOOLS (ADB), APKEDITOR, APKTOOL, APKSIGNER & HELP ===", ChatColor.Green)));
-            foreach (var category in Entries.Select(e => e.Category).Distinct())
-            {
-                lines.Add(ChatLine.Single(string.Empty));
-                lines.Add(ChatLine.Single($"[ {category} ]", ChatColor.Cyan));
-                foreach (var item in Entries.Where(e => e.Category == category))
-                {
-                    var aliasTag = item.Aliases.Length > 0
-                        ? $" (alias: {string.Join(", ", item.Aliases)})"
-                        : string.Empty;
-                    lines.Add(ChatLine.Of(
-                        new ChatSegment($"  {item.Usage}", ChatColor.Yellow),
-                        new ChatSegment($"{aliasTag} - {item.Desc}", ChatColor.Gray)));
-
-                    if (item.Subs.Count > 0)
-                    {
-                        var subSummary = string.Join(", ", item.Subs.Select(s => s.Key));
-                        lines.Add(ChatLine.Single($"    Sub: {subSummary}", ChatColor.DarkCyan));
-                    }
-                }
-            }
-
-            lines.Add(ChatLine.Single(string.Empty));
-            lines.Add(ChatLine.Single("[ Target Selector (/execute) ]", ChatColor.Cyan));
-            lines.Add(ChatLine.Of(
-                new ChatSegment("  @a ", ChatColor.Yellow), new ChatSegment("Semua device  ", ChatColor.Gray),
-                new ChatSegment("@s ", ChatColor.Yellow), new ChatSegment("Default  ", ChatColor.Gray),
-                new ChatSegment("@usb ", ChatColor.Yellow), new ChatSegment("Via USB  ", ChatColor.Gray),
-                new ChatSegment("@wifi ", ChatColor.Yellow), new ChatSegment("Via Wi-Fi  ", ChatColor.Gray),
-                new ChatSegment("@d:<serial> ", ChatColor.Yellow), new ChatSegment("Serial spesifik", ChatColor.Gray)));
-            lines.Add(ChatLine.Single(string.Empty));
-            lines.Add(ChatLine.Of(
-                new ChatSegment("Tips: ", ChatColor.Green),
-                new ChatSegment("/help <command>", ChatColor.Yellow),
-                new ChatSegment(" (detail & contoh) | ", ChatColor.Gray),
-                new ChatSegment($"/help <1-{TotalPages}>", ChatColor.Yellow),
-                new ChatSegment(" (halaman) | ", ChatColor.Gray),
-                new ChatSegment("/help <kata>", ChatColor.Yellow),
-                new ChatSegment(" (cari) | ", ChatColor.Gray),
-                new ChatSegment("Tab", ChatColor.Cyan),
-                new ChatSegment(" (autocomplete)", ChatColor.Gray)));
-            return lines;
+            return new List<ChatLine>(CachedAllHelpLines.Value);
         }
 
         // 2. Numeric page
@@ -507,7 +518,10 @@ public static class HelpCatalog
                 return RenderError($"Halaman tidak valid (1-{TotalPages})", $"/help {trimmed}");
             }
 
-            lines.Add(ChatLine.Single($"--- Menampilkan bantuan halaman {page} dari {TotalPages} (/help <halaman> | /help all) ---", ChatColor.Green));
+            var lines = new List<ChatLine>(PageSize * 2 + 1)
+            {
+                ChatLine.Single($"--- Menampilkan bantuan halaman {page} dari {TotalPages} (/help <halaman> | /help all) ---", ChatColor.Green)
+            };
             var start = (page - 1) * PageSize;
             var end = Math.Min(start + PageSize, Entries.Count);
             for (var i = start; i < end; i++)
@@ -516,9 +530,9 @@ public static class HelpCatalog
                 lines.Add(ChatLine.Of(
                     new ChatSegment(item.Usage, ChatColor.Yellow),
                     new ChatSegment($" - {item.Desc}", ChatColor.Gray)));
-                if (item.Subs.Count > 0)
+                if (SubSummaries.TryGetValue(item, out var subSummary))
                 {
-                    lines.Add(ChatLine.Single($"  Sub: {string.Join(", ", item.Subs.Select(s => s.Key))}", ChatColor.DarkCyan));
+                    lines.Add(ChatLine.Single($"  Sub: {subSummary}", ChatColor.DarkCyan));
                 }
             }
             return lines;
@@ -527,10 +541,13 @@ public static class HelpCatalog
         // 3. Exact command or alias lookup
         if (TryResolve(trimmed, out var resolved) && resolved is not null)
         {
-            lines.Add(ChatLine.Single($"=== Bantuan Detail: {resolved.Command} ===", ChatColor.Green));
-            lines.Add(ChatLine.Of(
-                new ChatSegment("Kategori : ", ChatColor.Gray),
-                new ChatSegment(resolved.Category, ChatColor.Cyan)));
+            var lines = new List<ChatLine>(8 + resolved.Subs.Count + resolved.Examples.Length)
+            {
+                ChatLine.Single($"=== Bantuan Detail: {resolved.Command} ===", ChatColor.Green),
+                ChatLine.Of(
+                    new ChatSegment("Kategori : ", ChatColor.Gray),
+                    new ChatSegment(resolved.Category, ChatColor.Cyan))
+            };
             if (resolved.Aliases.Length > 0)
             {
                 lines.Add(ChatLine.Of(
@@ -571,25 +588,34 @@ public static class HelpCatalog
         var matched = new List<(CommandHelpEntry Entry, List<KeyValuePair<string, string>> Subs)>();
         foreach (var entry in Entries)
         {
-            var matchedSubs = entry.Subs
-                .Where(s => s.Key.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
-                         || s.Value.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            List<KeyValuePair<string, string>>? matchedSubs = null;
+            foreach (var s in entry.Subs)
+            {
+                if (s.Key.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                    || s.Value.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedSubs ??= new List<KeyValuePair<string, string>>();
+                    matchedSubs.Add(s);
+                }
+            }
 
             var cmdMatch = entry.Command.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
                         || entry.Desc.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
                         || entry.Category.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
                         || entry.Aliases.Any(a => a.Contains(trimmed, StringComparison.OrdinalIgnoreCase));
 
-            if (cmdMatch || matchedSubs.Count > 0)
+            if (cmdMatch || matchedSubs is not null)
             {
-                matched.Add((entry, matchedSubs));
+                matched.Add((entry, matchedSubs ?? new List<KeyValuePair<string, string>>()));
             }
         }
 
         if (matched.Count > 0)
         {
-            lines.Add(ChatLine.Single($"--- Hasil pencarian '/help {trimmed}' ({matched.Count} perintah cocok) ---", ChatColor.Green));
+            var lines = new List<ChatLine>(matched.Count * 2 + 2)
+            {
+                ChatLine.Single($"--- Hasil pencarian '/help {trimmed}' ({matched.Count} perintah cocok) ---", ChatColor.Green)
+            };
             foreach (var (entry, subs) in matched)
             {
                 lines.Add(ChatLine.Of(
@@ -607,5 +633,70 @@ public static class HelpCatalog
         }
 
         return RenderError($"Unknown command atau kata kunci '{trimmed}'. Ketik '/help' untuk daftar lengkap.", $"/help {trimmed}");
+    }
+
+    private static ChatLine[] BuildAllHelpLines()
+    {
+        var lines = new List<ChatLine>(Entries.Count * 2 + 24)
+        {
+            ChatLine.Of(
+                new ChatSegment("[Help] ", ChatColor.Cyan),
+                new ChatSegment("=== BANTUAN LENGKAP PLATFORM TOOLS (ADB), APKEDITOR, APKTOOL, APKSIGNER & HELP ===", ChatColor.Green))
+        };
+
+        var grouped = new Dictionary<string, List<CommandHelpEntry>>(StringComparer.Ordinal);
+        var categoryOrder = new List<string>();
+        foreach (var entry in Entries)
+        {
+            if (!grouped.TryGetValue(entry.Category, out var bucket))
+            {
+                bucket = new List<CommandHelpEntry>();
+                grouped[entry.Category] = bucket;
+                categoryOrder.Add(entry.Category);
+            }
+            bucket.Add(entry);
+        }
+
+        foreach (var category in categoryOrder)
+        {
+            lines.Add(ChatLine.Single(string.Empty));
+            lines.Add(ChatLine.Single($"[ {category} ]", ChatColor.Cyan));
+            foreach (var item in grouped[category])
+            {
+                var aliasTag = item.Aliases.Length > 0
+                    ? $" (alias: {string.Join(", ", item.Aliases)})"
+                    : string.Empty;
+                lines.Add(ChatLine.Of(
+                    new ChatSegment($"  {item.Usage}", ChatColor.Yellow),
+                    new ChatSegment($"{aliasTag} - {item.Desc}", ChatColor.Gray)));
+
+                if (SubSummaries.TryGetValue(item, out var subSummary))
+                {
+                    lines.Add(ChatLine.Single($"    Sub: {subSummary}", ChatColor.DarkCyan));
+                }
+            }
+        }
+
+        lines.Add(ChatLine.Single(string.Empty));
+        lines.Add(ChatLine.Single("[ Target Selector (/execute) ]", ChatColor.Cyan));
+        lines.Add(ChatLine.Of(
+            new ChatSegment("  @a ", ChatColor.Yellow), new ChatSegment("Semua device  ", ChatColor.Gray),
+            new ChatSegment("@s ", ChatColor.Yellow), new ChatSegment("Default  ", ChatColor.Gray),
+            new ChatSegment("@usb ", ChatColor.Yellow), new ChatSegment("Via USB  ", ChatColor.Gray),
+            new ChatSegment("@wifi ", ChatColor.Yellow), new ChatSegment("Via Wi-Fi  ", ChatColor.Gray),
+            new ChatSegment("@d:<serial> ", ChatColor.Yellow), new ChatSegment("Serial spesifik", ChatColor.Gray)));
+        lines.Add(ChatLine.Single(string.Empty));
+        lines.Add(ChatLine.Of(
+            new ChatSegment("Tips: ", ChatColor.Green),
+            new ChatSegment("/help <command>", ChatColor.Yellow),
+            new ChatSegment(" (detail & contoh) | ", ChatColor.Gray),
+            new ChatSegment($"/help <1-{TotalPages}>", ChatColor.Yellow),
+            new ChatSegment(" (halaman) | ", ChatColor.Gray),
+            new ChatSegment("/help <kata>", ChatColor.Yellow),
+            new ChatSegment(" (cari) | ", ChatColor.Gray),
+            new ChatSegment("Tab", ChatColor.Cyan),
+            new ChatSegment(" (autocomplete)", ChatColor.Gray)));
+
+        return lines.ToArray();
     }
 }

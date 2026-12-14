@@ -1067,6 +1067,108 @@ function /twrp {
     }
 }
 
+function script:Resolve-McFastbootExe {
+    if ($script:McAdbPath) {
+        $parent = Split-Path $script:McAdbPath -Parent
+        $cand = Join-Path $parent 'fastboot.exe'
+        if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
+    }
+    $cmd = Get-Command 'fastboot.exe' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function /fastboot {
+    param(
+        [Parameter(Position = 0)] [string]$Action,
+        [Parameter(ValueFromRemainingArguments = $true)] [string[]]$Rest
+    )
+    if (-not $Action) {
+        Write-McError "Expected subcommand Fastboot (devices, reboot, getvar, flash, boot, erase, format, oem, flashing, set_active, raw, path)" "/fastboot "
+        return
+    }
+
+    $act = $Action.ToLower()
+    $fb = Resolve-McFastbootExe
+    $ws = Get-McAdbWorkspaceDirs
+
+    if ($act -eq 'path') {
+        Write-McLog "Fastboot Executable : $(if ($fb) { $fb } else { 'Tidak ditemukan' })" $(if ($fb) { 'Cyan' } else { 'Yellow' })
+        Write-McLog "Install Dir         : $($ws.InstallDir)" 'Gray'
+        return
+    }
+
+    if (-not $fb) {
+        Write-McError "fastboot.exe tidak ditemukan di folder platform-tools atau PATH." "/fastboot $Action"
+        return
+    }
+
+    $fbArgs = @()
+    if ($script:McTargetSerial) {
+        $fbArgs += @('-s', $script:McTargetSerial)
+    }
+
+    switch ($act) {
+        { $_ -in @('devices', 'list') } { $fbArgs += @('devices', '-l') }
+        'reboot' {
+            $fbArgs += 'reboot'
+            if ($Rest) { $fbArgs += $Rest[0] }
+        }
+        'getvar' {
+            $fbArgs += 'getvar'
+            $fbArgs += $(if ($Rest) { $Rest[0] } else { 'all' })
+        }
+        'flash' {
+            if (-not $Rest -or $Rest.Count -lt 2) { Write-McError "Expected partisi & file image untuk '/fastboot flash <partisi> <file_img>'" "/fastboot flash "; return }
+            $fbArgs += 'flash'
+            $fbArgs += $Rest[0]
+            $img = Resolve-McWorkspacePath $Rest[1] $ws.InstallDir
+            $fbArgs += $img
+            if ($Rest.Count -gt 2) { $fbArgs += $Rest[2..($Rest.Count - 1)] }
+        }
+        'boot' {
+            if (-not $Rest -or $Rest.Count -lt 1) { Write-McError "Expected file image untuk '/fastboot boot <file_img>'" "/fastboot boot "; return }
+            $fbArgs += 'boot'
+            $img = Resolve-McWorkspacePath $Rest[0] $ws.InstallDir
+            $fbArgs += $img
+            if ($Rest.Count -gt 1) { $fbArgs += $Rest[1..($Rest.Count - 1)] }
+        }
+        'erase' {
+            if (-not $Rest -or $Rest.Count -lt 1) { Write-McError "Expected nama partisi untuk '/fastboot erase <partisi>'" "/fastboot erase "; return }
+            $fbArgs += @('erase', $Rest[0])
+        }
+        'format' {
+            if (-not $Rest -or $Rest.Count -lt 1) { Write-McError "Expected nama partisi untuk '/fastboot format <partisi>'" "/fastboot format "; return }
+            $fbArgs += @('format', $Rest[0])
+        }
+        'oem' {
+            if (-not $Rest) { Write-McError "Expected perintah OEM" "/fastboot oem "; return }
+            $fbArgs += 'oem'
+            $fbArgs += $Rest
+        }
+        'flashing' {
+            if (-not $Rest) { Write-McError "Expected perintah flashing" "/fastboot flashing "; return }
+            $fbArgs += 'flashing'
+            $fbArgs += $Rest
+        }
+        'set_active' {
+            if (-not $Rest) { Write-McError "Expected slot (a|b)" "/fastboot set_active "; return }
+            $fbArgs += @('set_active', $Rest[0])
+        }
+        'raw' {
+            if (-not $Rest) { Write-McError "Expected argumen fastboot" "/fastboot raw "; return }
+            $fbArgs += $Rest
+        }
+        default {
+            Write-McError "Unknown subcommand '$Action'. Pilih: devices, reboot, getvar, flash, boot, erase, format, oem, flashing, set_active, raw, path" "/fastboot $Action"
+            return
+        }
+    }
+
+    Write-McLog "Menjalankan fastboot $($fbArgs -join ' ')..." 'Cyan'
+    & $fb @fbArgs
+}
+
 # --- 9b. APK Modding Tools (/apkeditor, /apktool) ---
 function script:Resolve-McJavaExe {
     if ($env:JAVA_HOME) {
@@ -1380,6 +1482,23 @@ function /apksigner {
     Write-McLog "Menjalankan APKSigner ($(Split-Path $jar -Leaf))..." 'Cyan'
     if ($autoOut) { Write-McLog "Output -> $autoOut" 'DarkCyan' }
     & $java @jarArgs
+}
+
+function /tools {
+    $adbSrc = if ($script:McAdbPath) { $script:McAdbPath } else { (Get-Command adb.exe -ErrorAction SilentlyContinue).Source }
+    if (-not $adbSrc) { $adbSrc = "System PATH (adb tidak ditemukan)" }
+    $ed = Resolve-McJarTool 'APKEDITOR_JAR' @('APKEditor.jar', 'APKEditor*.jar', 'apkeditor*.jar')
+    $at = Resolve-McApktool
+    $sg = Resolve-McJarTool 'APKSIGNER_JAR' @('uber-apk-signer.jar', 'uber-apk-signer*.jar', 'apksigner*.jar')
+
+    Write-Host "[ADB] " -NoNewline -ForegroundColor Green
+    Write-Host "Platform Tools: $adbSrc" -ForegroundColor DarkCyan
+    Write-Host "[APKEditor] " -NoNewline -ForegroundColor Yellow
+    Write-Host "$(if ($ed) { $ed } else { 'Belum ditemukan (/apkeditor path)' })" -ForegroundColor $(if ($ed) { 'DarkCyan' } else { 'Gray' })
+    Write-Host "[Apktool] " -NoNewline -ForegroundColor Magenta
+    Write-Host "$(if ($at) { "$($at.Path) ($($at.Kind))" } else { 'Belum ditemukan (/apktool path)' })" -ForegroundColor $(if ($at) { 'DarkCyan' } else { 'Gray' })
+    Write-Host "[APKSigner] " -NoNewline -ForegroundColor Cyan
+    Write-Host "$(if ($sg) { $sg } else { 'Belum ditemukan (/apksigner path)' })" -ForegroundColor $(if ($sg) { 'DarkCyan' } else { 'Gray' })
 }
 
 # --- 10. Custom Chatbox ala Minecraft (/chat, /say) ---
@@ -2624,6 +2743,7 @@ function /chat {
 Set-Alias -Name '/adb' -Value '/help'
 Set-Alias -Name '/set' -Value '/gamerule'
 Set-Alias -Name '/sign' -Value '/apksigner'
+Set-Alias -Name '/fb' -Value '/fastboot'
 
 # ============================================================================
 # TAB AUTOCOMPLETE ALA MINECRAFT (BRIGADIER COMPLETERS)
@@ -2813,6 +2933,15 @@ Register-McCompleter @('/apktool') 'Action' @{
 Register-McCompleter @('/apksigner', '/sign') 'Action' @{
     sign = 'Sign & zipalign APK'; verify = 'Verifikasi signature & zipalign APK'
     raw = 'Argumen mentah uber-apk-signer'; path = 'Cek lokasi uber-apk-signer & java'
+}
+
+Register-McCompleter @('/fastboot', '/fb') 'Action' @{
+    devices = 'Daftar perangkat fastboot'; reboot = 'Reboot dari fastboot mode'
+    getvar = 'Tampilkan variabel bootloader'; flash = 'Flash image (.img) ke partisi'
+    boot = 'Boot sementara image (.img)'; erase = 'Hapus/erase partisi'
+    format = 'Format partisi'; oem = 'Perintah OEM bootloader'
+    flashing = 'Lock/unlock bootloader'; set_active = 'Pindah slot aktif (A/B)'
+    raw = 'Argumen mentah fastboot'; path = 'Cek lokasi fastboot.exe'
 }
 
 Register-McCompleter @('/chat') 'Mode' @{

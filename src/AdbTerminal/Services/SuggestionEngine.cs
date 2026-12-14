@@ -8,9 +8,155 @@ public static class SuggestionEngine
 {
     private static readonly Regex TokenRegex = new(@"""[^""]*""?|'[^']*'?|\S+", RegexOptions.Compiled);
 
+    private static readonly char[] QuoteChars = { '"', '\'' };
+    private static readonly string[] PackageExtensions = { ".apk", ".zip", ".xapk", ".apkm", ".apks", ".img" };
+    private static readonly string[] GameruleAnimValues = { "0", "0.5", "1", "1.5", "2" };
+    private static readonly string[] GameruleAirplaneValues = { "on", "off", "true", "false" };
+    private static readonly string[] GameruleToggleValues = { "enable", "disable", "on", "off" };
+    private static readonly string[] AppListScopes = { "all", "3rd", "system" };
+    private static readonly string[] FastbootErasePartitions = { "boot", "recovery", "system", "vendor", "userdata", "cache", "metadata" };
+
+    private static readonly (string Key, string Tip)[] InputKeyOptions =
+    {
+        ("home", "Keyevent 3 (Home)"),
+        ("back", "Keyevent 4 (Back)"),
+        ("power", "Keyevent 26 (Power)"),
+        ("volup", "Keyevent 24 (Volume Up)"),
+        ("voldown", "Keyevent 25 (Volume Down)"),
+        ("enter", "Keyevent 66 (Enter)"),
+        ("menu", "Keyevent 82 (Menu)")
+    };
+
+    private static readonly (string Key, string Tip)[] TwrpWipeOptions =
+    {
+        ("both", "Wipe cache dan dalvik"),
+        ("cache", "Wipe cache saja"),
+        ("dalvik", "Wipe dalvik saja")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootFlashPartitions =
+    {
+        ("boot", "Partisi boot (kernel / ramdisk)"),
+        ("recovery", "Partisi recovery (TWRP / OrangeFox)"),
+        ("system", "Partisi system"),
+        ("vendor", "Partisi vendor"),
+        ("userdata", "Partisi userdata (data pengguna)"),
+        ("cache", "Partisi cache"),
+        ("vbmeta", "Partisi Verified Boot metadata"),
+        ("dtbo", "Partisi Device Tree Blob Overlay"),
+        ("init_boot", "Partisi init_boot (Android 13+)"),
+        ("vendor_boot", "Partisi vendor_boot")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootRebootTargets =
+    {
+        ("bootloader", "Reboot ke Fastboot / Bootloader"),
+        ("recovery", "Reboot ke Recovery mode"),
+        ("fastboot", "Reboot ke Userspace Fastboot (fastbootd)"),
+        ("system", "Reboot normal ke Sistem OS")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootFlashingCommands =
+    {
+        ("unlock", "Unlock bootloader"),
+        ("lock", "Lock bootloader"),
+        ("unlock_critical", "Unlock partisi bootloader kritis"),
+        ("lock_critical", "Lock partisi bootloader kritis"),
+        ("get_unlock_ability", "Cek kemampuan unlock bootloader")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootOemCommands =
+    {
+        ("unlock", "Perintah OEM Unlock"),
+        ("lock", "Perintah OEM Lock"),
+        ("device-info", "Tampilkan informasi OEM perangkat"),
+        ("off-mode-charge", "Konfigurasi pengisian saat mati")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootSlots =
+    {
+        ("a", "Aktifkan slot A"),
+        ("b", "Aktifkan slot B"),
+        ("other", "Aktifkan slot alternatif")
+    };
+
+    private static readonly (string Key, string Tip)[] FastbootVars =
+    {
+        ("all", "Tampilkan semua variabel bootloader"),
+        ("product", "Nama produk/board"),
+        ("unlocked", "Status unlock bootloader (yes/no)"),
+        ("battery-voltage", "Tegangan baterai saat ini"),
+        ("version-bootloader", "Versi firmware bootloader"),
+        ("slot-suffixes", "Akhiran slot A/B yang didukung"),
+        ("current-slot", "Slot yang sedang aktif (a/b)")
+    };
+
+    private static readonly (string Key, string Tip)[] AllCommandsSorted;
+    private static readonly (string Key, string Tip)[] HelpPoolOptions;
+    private static readonly Dictionary<string, (string Key, string Tip)[]> CommandSubOptions;
+
+    static SuggestionEngine()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var commands = new List<(string Key, string Tip)>(HelpCatalog.Entries.Count + HelpCatalog.AliasMap.Count);
+        foreach (var entry in HelpCatalog.Entries)
+        {
+            if (seen.Add(entry.Command))
+            {
+                commands.Add((entry.Command, entry.Desc));
+            }
+        }
+        foreach (var alias in HelpCatalog.AliasMap)
+        {
+            if (seen.Add(alias.Key))
+            {
+                commands.Add((alias.Key, $"Alias untuk {alias.Value}"));
+            }
+        }
+        commands.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Key, b.Key));
+        AllCommandsSorted = commands.ToArray();
+
+        var helpPool = new List<(string Key, string Tip)>(1 + HelpCatalog.TotalPages + HelpCatalog.Entries.Count + HelpCatalog.AliasMap.Count)
+        {
+            ("all", "Tampilkan semua perintah per kategori")
+        };
+        for (var i = 1; i <= HelpCatalog.TotalPages; i++)
+        {
+            var pageText = i.ToString();
+            helpPool.Add((pageText, $"Halaman bantuan {pageText}"));
+        }
+        foreach (var entry in HelpCatalog.Entries)
+        {
+            helpPool.Add((entry.Command, entry.Desc));
+        }
+        foreach (var alias in HelpCatalog.AliasMap)
+        {
+            helpPool.Add((alias.Key, $"Alias untuk {alias.Value}"));
+        }
+        HelpPoolOptions = helpPool.ToArray();
+
+        CommandSubOptions = new Dictionary<string, (string Key, string Tip)[]>(HelpCatalog.Entries.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in HelpCatalog.Entries)
+        {
+            if (entry.Subs.Count == 0) continue;
+            var subs = new List<(string Key, string Tip)>(entry.Subs.Count);
+            foreach (var sub in entry.Subs)
+            {
+                var spaceIdx = sub.Key.IndexOf(' ');
+                var wordKey = spaceIdx >= 0 ? sub.Key[..spaceIdx] : sub.Key;
+                if (wordKey.Length == 0 || wordKey[0] == '<' || wordKey[0] == '[') continue;
+                subs.Add((wordKey, sub.Value));
+            }
+            if (subs.Count > 0)
+            {
+                CommandSubOptions[entry.Command] = subs.ToArray();
+            }
+        }
+    }
+
     public static SuggestionResult GetSuggestions(string buffer)
     {
-        if (string.IsNullOrEmpty(buffer) || !buffer.StartsWith('/'))
+        if (string.IsNullOrEmpty(buffer) || buffer[0] != '/')
         {
             return new SuggestionResult
             {
@@ -20,7 +166,7 @@ public static class SuggestionEngine
         }
 
         var matches = TokenRegex.Matches(buffer);
-        var tokens = matches.Select(m => m.Value).ToList();
+        var tokenCount = matches.Count;
         var hasTrailingSpace = char.IsWhiteSpace(buffer[^1]);
 
         int activeIdx;
@@ -30,18 +176,33 @@ public static class SuggestionEngine
 
         if (hasTrailingSpace)
         {
-            activeIdx = tokens.Count;
+            activeIdx = tokenCount;
             tokenStart = buffer.Length;
             tokenLen = 0;
             prefix = string.Empty;
         }
         else
         {
-            activeIdx = Math.Max(0, tokens.Count - 1);
+            activeIdx = Math.Max(0, tokenCount - 1);
             var last = matches[^1];
             tokenStart = last.Index;
             tokenLen = last.Length;
             prefix = last.Value;
+        }
+
+        // Delegasi autocomplete argumen subcommand pada '/execute <selector> run <cmd> <args...>'
+        if (activeIdx >= 4
+            && tokenCount >= 4
+            && ResolveCommandName(matches[0].Value) == "/execute"
+            && matches[2].Value.Equals("run", StringComparison.OrdinalIgnoreCase))
+        {
+            var subMatch = matches[3];
+            var subRaw = buffer[subMatch.Index..];
+            var prependedSlash = subRaw.Length == 0 || subRaw[0] != '/';
+            var subBuffer = prependedSlash ? "/" + subRaw : subRaw;
+            var delegated = GetSuggestions(subBuffer);
+            delegated.TokenStart += subMatch.Index - (prependedSlash ? 1 : 0);
+            return delegated;
         }
 
         var items = new List<SuggestionItem>();
@@ -56,37 +217,13 @@ public static class SuggestionEngine
             });
         }
 
-        void AddCommandList(string word)
-        {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var combined = new List<(string Cmd, string Desc)>();
-            foreach (var entry in HelpCatalog.Entries)
-            {
-                if (entry.Command.StartsWith(word, StringComparison.OrdinalIgnoreCase) && seen.Add(entry.Command))
-                {
-                    combined.Add((entry.Command, entry.Desc));
-                }
-            }
-            foreach (var alias in HelpCatalog.AliasMap)
-            {
-                if (alias.Key.StartsWith(word, StringComparison.OrdinalIgnoreCase) && seen.Add(alias.Key))
-                {
-                    combined.Add((alias.Key, $"Alias untuk {alias.Value}"));
-                }
-            }
-            foreach (var item in combined.OrderBy(c => c.Cmd, StringComparer.OrdinalIgnoreCase))
-            {
-                AddItem(item.Cmd, item.Desc);
-            }
-        }
-
         if (activeIdx == 0)
         {
-            AddCommandList(prefix);
+            AddMatchingOptions(AllCommandsSorted, prefix, AddItem);
         }
         else
         {
-            var cmd = ResolveCommandName(tokens[0]);
+            var cmd = ResolveCommandName(matches[0].Value);
             if (activeIdx == 1)
             {
                 switch (cmd)
@@ -114,45 +251,19 @@ public static class SuggestionEngine
                         AddLocalPathSuggestions(null, "Folder", prefix, includeFiles: false, AddItem);
                         break;
                     case "/help":
-                        var helpPool = new List<string> { "all" };
-                        helpPool.AddRange(Enumerable.Range(1, HelpCatalog.TotalPages).Select(i => i.ToString()));
-                        helpPool.AddRange(HelpCatalog.Entries.Select(e => e.Command));
-                        helpPool.AddRange(HelpCatalog.AliasMap.Keys);
-
-                        foreach (var hp in helpPool)
-                        {
-                            if (!hp.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                            string tip;
-                            if (hp == "all")
-                                tip = "Tampilkan semua perintah per kategori";
-                            else if (HelpCatalog.AliasMap.TryGetValue(hp, out var aliasTarget))
-                                tip = $"Alias untuk {aliasTarget}";
-                            else if (HelpCatalog.TryResolve(hp, out var hEntry) && hEntry is not null && hp.StartsWith('/'))
-                                tip = hEntry.Desc;
-                            else
-                                tip = $"Halaman bantuan {hp}";
-                            AddItem(hp, tip);
-                        }
+                        AddMatchingOptions(HelpPoolOptions, prefix, AddItem);
                         break;
                     default:
-                        if (HelpCatalog.TryResolve(cmd, out var entry) && entry is not null)
+                        if (CommandSubOptions.TryGetValue(cmd, out var subs))
                         {
-                            foreach (var sub in entry.Subs)
-                            {
-                                var wordKey = sub.Key.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-                                if (wordKey.StartsWith('<') || wordKey.StartsWith('[')) continue;
-                                if (wordKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    AddItem(wordKey, sub.Value);
-                                }
-                            }
+                            AddMatchingOptions(subs, prefix, AddItem);
                         }
                         break;
                 }
             }
             else if (activeIdx == 2)
             {
-                var arg1 = tokens[1].ToLowerInvariant();
+                var arg1 = matches[1].Value.ToLowerInvariant();
                 switch (cmd)
                 {
                     case "/execute":
@@ -164,10 +275,9 @@ public static class SuggestionEngine
                     case "/gamerule":
                         var vals = arg1 switch
                         {
-                            "anim" => new[] { "0", "0.5", "1", "1.5", "2" },
-                            "airplane" => new[] { "on", "off", "true", "false" },
-                            "wifi" => new[] { "enable", "disable", "on", "off" },
-                            "data" => new[] { "enable", "disable", "on", "off" },
+                            "anim" => GameruleAnimValues,
+                            "airplane" => GameruleAirplaneValues,
+                            "wifi" or "data" => GameruleToggleValues,
                             _ => Array.Empty<string>()
                         };
                         foreach (var v in vals)
@@ -191,7 +301,7 @@ public static class SuggestionEngine
                         }
                         else if (arg1 == "list")
                         {
-                            foreach (var sc in new[] { "all", "3rd", "system" })
+                            foreach (var sc in AppListScopes)
                             {
                                 if (sc.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                                 {
@@ -216,41 +326,54 @@ public static class SuggestionEngine
                     case "/input":
                         if (arg1 == "key")
                         {
-                            var keys = new (string Key, string Tip)[]
-                            {
-                                ("home", "Keyevent 3 (Home)"),
-                                ("back", "Keyevent 4 (Back)"),
-                                ("power", "Keyevent 26 (Power)"),
-                                ("volup", "Keyevent 24 (Volume Up)"),
-                                ("voldown", "Keyevent 25 (Volume Down)"),
-                                ("enter", "Keyevent 66 (Enter)"),
-                                ("menu", "Keyevent 82 (Menu)")
-                            };
-                            foreach (var (k, tip) in keys)
-                            {
-                                if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    AddItem(k, tip);
-                                }
-                            }
+                            AddMatchingOptions(InputKeyOptions, prefix, AddItem);
                         }
                         break;
                     case "/twrp":
                         if (arg1 == "wipe")
                         {
-                            var wipeOpts = new (string Key, string Tip)[]
+                            AddMatchingOptions(TwrpWipeOptions, prefix, AddItem);
+                        }
+                        break;
+                    case "/fastboot":
+                        switch (arg1)
+                        {
+                            case "flash":
+                                AddMatchingOptions(FastbootFlashPartitions, prefix, AddItem);
+                                break;
+                            case "boot":
                             {
-                                ("both", "Wipe cache dan dalvik"),
-                                ("cache", "Wipe cache saja"),
-                                ("dalvik", "Wipe dalvik saja")
-                            };
-                            foreach (var (k, tip) in wipeOpts)
-                            {
-                                if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    AddItem(k, tip);
-                                }
+                                var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
+                                AddWorkspaceAndLocalPathSuggestions(
+                                    "*.img", "File Image (.img)", prefix, includeFiles: true, AddItem,
+                                    (adbInstallDir, "ADB\\Install"));
+                                break;
                             }
+                            case "erase":
+                            case "format":
+                                foreach (var p in FastbootErasePartitions)
+                                {
+                                    if (p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        AddItem(p, $"Partisi {p}");
+                                    }
+                                }
+                                break;
+                            case "reboot":
+                                AddMatchingOptions(FastbootRebootTargets, prefix, AddItem);
+                                break;
+                            case "flashing":
+                                AddMatchingOptions(FastbootFlashingCommands, prefix, AddItem);
+                                break;
+                            case "oem":
+                                AddMatchingOptions(FastbootOemCommands, prefix, AddItem);
+                                break;
+                            case "set_active":
+                                AddMatchingOptions(FastbootSlots, prefix, AddItem);
+                                break;
+                            case "getvar":
+                                AddMatchingOptions(FastbootVars, prefix, AddItem);
+                                break;
                         }
                         break;
                     case "/apkeditor":
@@ -299,9 +422,16 @@ public static class SuggestionEngine
             }
             else if (activeIdx == 3)
             {
-                if (cmd == "/execute" && tokens[2].Equals("run", StringComparison.OrdinalIgnoreCase))
+                if (cmd == "/execute" && matches[2].Value.Equals("run", StringComparison.OrdinalIgnoreCase))
                 {
-                    AddCommandList(prefix);
+                    AddMatchingOptions(AllCommandsSorted, prefix, AddItem);
+                }
+                else if (cmd == "/fastboot" && matches[1].Value.Equals("flash", StringComparison.OrdinalIgnoreCase))
+                {
+                    var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
+                    AddWorkspaceAndLocalPathSuggestions(
+                        "*.img", "File Image (.img)", prefix, includeFiles: true, AddItem,
+                        (adbInstallDir, "ADB\\Install"));
                 }
             }
         }
@@ -342,17 +472,44 @@ public static class SuggestionEngine
         var afterIdx = tokenStart + tokenLength;
         var after = afterIdx < buffer.Length ? buffer[afterIdx..] : string.Empty;
         var isFolder = insert.EndsWith('\\') || insert.EndsWith('/');
-        var isPackageFile = Regex.IsMatch(insert, @"\.(apk|zip|xapk|apkm|apks)$", RegexOptions.IgnoreCase);
+        var isPackageFile = HasPackageExtension(insert);
         var needsSpace = string.IsNullOrEmpty(after)
                       && !isFolder
                       && !isPackageFile;
         return needsSpace ? $"{before}{insert} {after}" : $"{before}{insert}{after}";
     }
 
+    private static bool HasPackageExtension(string text)
+    {
+        var span = text.AsSpan().TrimEnd(QuoteChars);
+        foreach (var ext in PackageExtensions)
+        {
+            if (span.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private static void AddMatchingOptions(
+        (string Key, string Tip)[] options,
+        string prefix,
+        Action<string, string> addItem)
+    {
+        foreach (var (key, tip) in options)
+        {
+            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                addItem(key, tip);
+            }
+        }
+    }
+
     private static string ResolveCommandName(string raw)
     {
-        var lc = raw.ToLowerInvariant();
-        return HelpCatalog.AliasMap.TryGetValue(lc, out var resolved) ? resolved : lc;
+        if (HelpCatalog.AliasMap.TryGetValue(raw, out var resolved))
+        {
+            return resolved;
+        }
+        return raw.ToLowerInvariant();
     }
 
     private static void AddWorkspaceAndLocalPathSuggestions(
@@ -385,25 +542,14 @@ public static class SuggestionEngine
                 {
                     if (includeFiles && !string.IsNullOrEmpty(filePattern))
                     {
-                        var patterns = filePattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                        var files = patterns
-                            .SelectMany(pat => Directory.EnumerateFiles(wsPath, pat))
-                            .Distinct(StringComparer.OrdinalIgnoreCase)
-                            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-
-                        foreach (var f in files)
+                        foreach (var name in EnumerateMatchingFileNames(wsPath, filePattern, cleanPrefix))
                         {
-                            var name = Path.GetFileName(f);
-                            if (!name.StartsWith(cleanPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                             AddUnique(FormatCandidate(wsLabel, name, trailingSlash: false), wsLabel);
                         }
                     }
 
-                    foreach (var d in Directory.EnumerateDirectories(wsPath).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    foreach (var dirName in EnumerateMatchingDirectoryNames(wsPath, cleanPrefix))
                     {
-                        var dirName = Path.GetFileName(d);
-                        if (string.IsNullOrEmpty(dirName) || dirName.StartsWith('.')) continue;
-                        if (!dirName.StartsWith(cleanPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                         AddUnique(FormatCandidate(wsLabel, dirName, trailingSlash: includeFiles), wsLabel);
                     }
                 }
@@ -480,31 +626,18 @@ public static class SuggestionEngine
                 return rawCandidate;
             }
 
-            // 1. Subfolder terlebih dahulu (memudahkan navigasi folder)
-            foreach (var dir in Directory.EnumerateDirectories(searchDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            // 1. Subfolder terlebih dahulu (filter sebelum sort agar cepat di folder besar)
+            foreach (var dirName in EnumerateMatchingDirectoryNames(searchDir, namePrefix))
             {
-                var dirName = Path.GetFileName(dir);
-                if (string.IsNullOrEmpty(dirName) || dirName.StartsWith('.')) continue;
-                if (!dirName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
-
                 var candidate = $"{dirPart}{dirName}{Path.DirectorySeparatorChar}";
                 addItem(FormatInsert(candidate, isDir: true), "Folder (Tab untuk buka isi)");
             }
 
-            // 2. File yang cocok di dalam folder tersebut (mendukung multi-pattern dipisah ';')
+            // 2. File yang cocok (satu kali scan direktori walau multi-pattern dipisah ';')
             if (includeFiles && !string.IsNullOrEmpty(filePattern))
             {
-                var patterns = filePattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var matchedFiles = patterns
-                    .SelectMany(pat => Directory.EnumerateFiles(searchDir, pat))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-
-                foreach (var file in matchedFiles)
+                foreach (var fileName in EnumerateMatchingFileNames(searchDir, filePattern, namePrefix))
                 {
-                    var fileName = Path.GetFileName(file);
-                    if (!fileName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
-
                     var candidate = $"{dirPart}{fileName}";
                     addItem(FormatInsert(candidate, isDir: false), fileTip);
                 }
@@ -514,6 +647,81 @@ public static class SuggestionEngine
         {
             // Ignore unauthorized / invalid path enumeration errors
         }
+    }
+
+    private static List<string> EnumerateMatchingDirectoryNames(string searchDir, string namePrefix)
+    {
+        var results = new List<string>();
+        foreach (var dir in Directory.EnumerateDirectories(searchDir))
+        {
+            var dirName = Path.GetFileName(dir);
+            if (string.IsNullOrEmpty(dirName) || dirName[0] == '.') continue;
+            if (!dirName.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+            results.Add(dirName);
+        }
+        results.Sort(StringComparer.OrdinalIgnoreCase);
+        return results;
+    }
+
+    private static List<string> EnumerateMatchingFileNames(string searchDir, string filePattern, string namePrefix)
+    {
+        var results = new List<string>();
+
+        if (!filePattern.Contains(';'))
+        {
+            foreach (var file in Directory.EnumerateFiles(searchDir, filePattern))
+            {
+                var name = Path.GetFileName(file);
+                if (!name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                results.Add(name);
+            }
+        }
+        else
+        {
+            var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var fallbackPatterns = new List<string>();
+            foreach (var pat in filePattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (pat.StartsWith("*.", StringComparison.Ordinal) && pat.IndexOf('*', 2) < 0 && pat.IndexOf('?') < 0)
+                {
+                    extensions.Add(pat[1..]);
+                }
+                else
+                {
+                    fallbackPatterns.Add(pat);
+                }
+            }
+
+            if (fallbackPatterns.Count == 0)
+            {
+                // Satu kali scan direktori untuk semua ekstensi
+                foreach (var file in Directory.EnumerateFiles(searchDir))
+                {
+                    var name = Path.GetFileName(file);
+                    if (!name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (extensions.Contains(Path.GetExtension(name)))
+                    {
+                        results.Add(name);
+                    }
+                }
+            }
+            else
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pat in filePattern.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    foreach (var file in Directory.EnumerateFiles(searchDir, pat))
+                    {
+                        var name = Path.GetFileName(file);
+                        if (!name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (seen.Add(name)) results.Add(name);
+                    }
+                }
+            }
+        }
+
+        results.Sort(StringComparer.OrdinalIgnoreCase);
+        return results;
     }
 
     private static string ExpandHomePrefix(string path)

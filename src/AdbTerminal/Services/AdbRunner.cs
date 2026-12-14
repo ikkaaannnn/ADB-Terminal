@@ -14,14 +14,48 @@ public sealed class AdbRunner
 {
     private const string EmbeddedPlatformToolsResource = "AdbTerminal.Assets.platform-tools.zip";
     private const string EmbeddedToolsResource = "AdbTerminal.Assets.tools.zip";
+    private const string AdbNotFoundMessage = "[ADB] 'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).";
+    private const string AdbNotFoundShort = "'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).";
+
+    private static readonly Regex AdbDeviceLineRegex = new(
+        @"^(\S+)\s+(device|recovery|sideload|unauthorized|fastboot)\b",
+        RegexOptions.Compiled);
+
+    private static readonly string[] LineSeparators = { "\r\n", "\n" };
+    private static readonly string[] ApktoolBinaryNames = { "apktool.exe", "apktool.bat" };
+    private static readonly string[] AdbWorkspaceRelativeDirs =
+    {
+        Path.Combine("ADB", "Sideload"),
+        Path.Combine("ADB", "Install"),
+        Path.Combine("ADB", "Push"),
+        Path.Combine("ADB", "Pull"),
+        Path.Combine("ADB", "Screenshot")
+    };
+    private static readonly string[] ApkWorkspaceRelativeDirs =
+    {
+        Path.Combine("APK Modding", "Input APK"),
+        Path.Combine("APK Modding", "Output APK"),
+        Path.Combine("APK Modding", "Decompiled APK")
+    };
+
+    private static readonly string LocalAppDataRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ADB-Terminal");
+
     private static readonly object ToolsExtractSync = new();
+    private static readonly object WorkspaceSync = new();
     private static bool _toolsExtracted;
+    private static bool _platformToolsExtractAttempted;
+    private static string? _cachedPlatformToolsAdb;
+    private static (string SideloadDir, string InstallDir, string PushDir, string PullDir, string ScreenshotDir)? _cachedAdbWorkspaceDirs;
+    private static (string InputDir, string OutputDir, string DecompiledDir)? _cachedApkWorkspaceDirs;
 
     private readonly object _sync = new();
     private readonly object _resolveSync = new();
     private CancellationTokenSource? _activeCts;
     private Process? _activeProcess;
     private string? _resolvedAdbPath;
+    private string? _resolvedFastbootPath;
     private string? _resolvedToolsDir;
     private string _adbSourceLabel = "Belum diperiksa";
 
@@ -61,45 +95,31 @@ public sealed class AdbRunner
         }
 
         try { cts?.Cancel(); } catch { }
-        try
-        {
-            if (proc is not null && !proc.HasExited)
-            {
-                proc.Kill(entireProcessTree: true);
-            }
-        }
-        catch { }
+        TryKillProcess(proc);
     }
 
     public string EnsureAdbResolved()
     {
         lock (_resolveSync)
         {
-            if (!string.IsNullOrEmpty(_resolvedAdbPath) && File.Exists(_resolvedAdbPath))
+            if (!string.IsNullOrEmpty(_resolvedAdbPath)
+                && !string.Equals(_resolvedAdbPath, "adb", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(_resolvedAdbPath))
             {
                 return _resolvedAdbPath;
             }
 
             // 1. Cek folder Tools\platform-tools (atau legacy platform-tools) di sebelah aplikasi
-            var baseDir = AppContext.BaseDirectory;
-            var adjacentCandidates = new[]
+            var adjacent = FindAdjacentExecutable("adb.exe");
+            if (!string.IsNullOrEmpty(adjacent))
             {
-                Path.Combine(baseDir, "Tools", "platform-tools", "adb.exe"),
-                Path.Combine(baseDir, "platform-tools", "adb.exe"),
-                Path.Combine(baseDir, "adb.exe")
-            };
-            foreach (var candidate in adjacentCandidates)
-            {
-                if (File.Exists(candidate))
-                {
-                    _resolvedAdbPath = candidate;
-                    _resolvedToolsDir = Path.GetDirectoryName(candidate);
-                    _adbSourceLabel = $"Bundled ({_resolvedToolsDir})";
-                    return _resolvedAdbPath;
-                }
+                _resolvedAdbPath = adjacent;
+                _resolvedToolsDir = Path.GetDirectoryName(adjacent);
+                _adbSourceLabel = $"Bundled ({_resolvedToolsDir})";
+                return _resolvedAdbPath;
             }
 
-            // 2. Ekstrak platform-tools.zip yang tertanam di dalam .exe (jika ada)
+            // 2. Ekstrak platform-tools.zip yang tertanam di dalam .exe (hanya dicoba sekali per sesi)
             var extracted = TryExtractEmbeddedPlatformTools();
             if (!string.IsNullOrEmpty(extracted) && File.Exists(extracted))
             {
@@ -110,7 +130,7 @@ public sealed class AdbRunner
             }
 
             // 3. Fallback ke PATH sistem Windows
-            var pathAdb = FindAdbInPath();
+            var pathAdb = FindExecutableInPath("adb.exe");
             if (!string.IsNullOrEmpty(pathAdb))
             {
                 _resolvedAdbPath = pathAdb;
@@ -126,16 +146,84 @@ public sealed class AdbRunner
         }
     }
 
+    public string? ResolveFastbootExecutable()
+    {
+        lock (_resolveSync)
+        {
+            if (!string.IsNullOrEmpty(_resolvedFastbootPath) && File.Exists(_resolvedFastbootPath))
+            {
+                return _resolvedFastbootPath;
+            }
+
+            EnsureAdbResolved();
+            if (!string.IsNullOrEmpty(_resolvedToolsDir))
+            {
+                var candidate = Path.Combine(_resolvedToolsDir, "fastboot.exe");
+                if (File.Exists(candidate))
+                {
+                    _resolvedFastbootPath = candidate;
+                    return _resolvedFastbootPath;
+                }
+            }
+
+            var adjacent = FindAdjacentExecutable("fastboot.exe");
+            if (!string.IsNullOrEmpty(adjacent))
+            {
+                _resolvedFastbootPath = adjacent;
+                return _resolvedFastbootPath;
+            }
+
+            var pathFb = FindExecutableInPath("fastboot.exe");
+            if (!string.IsNullOrEmpty(pathFb))
+            {
+                _resolvedFastbootPath = pathFb;
+                return _resolvedFastbootPath;
+            }
+
+            return null;
+        }
+    }
+
+    private static string? FindAdjacentExecutable(string exeName)
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidate = Path.Combine(baseDir, "Tools", "platform-tools", exeName);
+        if (File.Exists(candidate)) return candidate;
+
+        candidate = Path.Combine(baseDir, "platform-tools", exeName);
+        if (File.Exists(candidate)) return candidate;
+
+        candidate = Path.Combine(baseDir, exeName);
+        return File.Exists(candidate) ? candidate : null;
+    }
+
     private static string? TryExtractEmbeddedPlatformTools()
     {
-        var dir = TryExtractEmbeddedBundle(EmbeddedPlatformToolsResource, Path.Combine("Tools", "platform-tools"), "adb.exe");
-        if (string.IsNullOrEmpty(dir)) return null;
-        var adb = Path.Combine(dir, "adb.exe");
-        return File.Exists(adb) ? adb : null;
+        lock (ToolsExtractSync)
+        {
+            if (_platformToolsExtractAttempted)
+            {
+                return _cachedPlatformToolsAdb is not null && File.Exists(_cachedPlatformToolsAdb)
+                    ? _cachedPlatformToolsAdb
+                    : null;
+            }
+
+            _platformToolsExtractAttempted = true;
+            var dir = TryExtractEmbeddedBundle(
+                EmbeddedPlatformToolsResource,
+                Path.Combine("Tools", "platform-tools"),
+                "adb.exe");
+            if (string.IsNullOrEmpty(dir)) return null;
+
+            var adb = Path.Combine(dir, "adb.exe");
+            _cachedPlatformToolsAdb = File.Exists(adb) ? adb : null;
+            return _cachedPlatformToolsAdb;
+        }
     }
 
     public static void EnsureToolsExtracted()
     {
+        if (_toolsExtracted) return;
         lock (ToolsExtractSync)
         {
             if (_toolsExtracted) return;
@@ -158,24 +246,12 @@ public sealed class AdbRunner
                 hashHex = Convert.ToHexString(sha.ComputeHash(stream))[..12];
             }
 
-            var candidates = new[]
-            {
-                Path.Combine(AppContext.BaseDirectory, folderName),
-                Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ADB-Terminal",
-                    folderName)
-            };
+            var primaryRoot = Path.Combine(AppContext.BaseDirectory, folderName);
+            var extractedDir = TryExtractZipToFolder(stream, primaryRoot, hashHex, folderName, probeFile);
+            if (!string.IsNullOrEmpty(extractedDir)) return extractedDir;
 
-            foreach (var targetRoot in candidates)
-            {
-                var extractedDir = TryExtractZipToFolder(stream, targetRoot, hashHex, folderName, probeFile);
-                if (!string.IsNullOrEmpty(extractedDir))
-                {
-                    return extractedDir;
-                }
-            }
-            return null;
+            var fallbackRoot = Path.Combine(LocalAppDataRoot, folderName);
+            return TryExtractZipToFolder(stream, fallbackRoot, hashHex, folderName, probeFile);
         }
         catch
         {
@@ -206,9 +282,16 @@ public sealed class AdbRunner
 
             Directory.CreateDirectory(targetRoot);
 
+            var fullTargetRoot = Path.GetFullPath(targetRoot);
+            var fullTargetRootWithSep = fullTargetRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? fullTargetRoot
+                : fullTargetRoot + Path.DirectorySeparatorChar;
+
             zipStream.Position = 0;
             var fullPrefix = folderName + Path.DirectorySeparatorChar;
             var leafPrefix = Path.GetFileName(folderName) + Path.DirectorySeparatorChar;
+            var createdDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fullTargetRoot };
+
             using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: true))
             {
                 foreach (var entry in archive.Entries)
@@ -226,13 +309,18 @@ public sealed class AdbRunner
                     }
                     if (string.IsNullOrWhiteSpace(relPath)) continue;
 
-                    var destPath = Path.GetFullPath(Path.Combine(targetRoot, relPath));
-                    if (!destPath.StartsWith(Path.GetFullPath(targetRoot), StringComparison.OrdinalIgnoreCase))
+                    var destPath = Path.GetFullPath(Path.Combine(fullTargetRoot, relPath));
+                    if (!destPath.StartsWith(fullTargetRootWithSep, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                    var destDir = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrEmpty(destDir) && createdDirs.Add(destDir))
+                    {
+                        Directory.CreateDirectory(destDir);
+                    }
+
                     entry.ExtractToFile(destPath, overwrite: true);
                 }
             }
@@ -250,19 +338,20 @@ public sealed class AdbRunner
     {
         var pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(pathEnv)) return null;
-        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+
+        foreach (var segment in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
+            var dir = segment.Trim().Trim('"');
+            if (dir.Length == 0) continue;
             try
             {
-                var candidate = Path.Combine(dir.Trim().Trim('"'), exeName);
+                var candidate = Path.Combine(dir, exeName);
                 if (File.Exists(candidate)) return candidate;
             }
             catch { }
         }
         return null;
     }
-
-    private static string? FindAdbInPath() => FindExecutableInPath("adb.exe");
 
     public static string? ResolveJavaExecutable()
     {
@@ -280,39 +369,28 @@ public sealed class AdbRunner
         EnsureToolsExtracted();
 
         var envPath = Environment.GetEnvironmentVariable(envVarName);
-        if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath.Trim('"')))
+        if (!string.IsNullOrWhiteSpace(envPath))
         {
-            return Path.GetFullPath(envPath.Trim('"'));
+            var trimmed = envPath.Trim().Trim('"');
+            if (File.Exists(trimmed)) return Path.GetFullPath(trimmed);
         }
 
-        var localTools = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ADB-Terminal",
-            "tools");
-
-        var dirs = new[]
-        {
-            Environment.CurrentDirectory,
-            Path.Combine(AppContext.BaseDirectory, "Tools"),
-            Path.Combine(AppContext.BaseDirectory, "Tools", "apkeditor"),
-            Path.Combine(AppContext.BaseDirectory, "Tools", "apktool"),
-            Path.Combine(AppContext.BaseDirectory, "apkeditor"),
-            Path.Combine(AppContext.BaseDirectory, "apktool"),
-            AppContext.BaseDirectory,
-            localTools
-        };
-
-        foreach (var dir in dirs)
+        foreach (var dir in GetToolSearchDirs())
         {
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
             foreach (var pat in patterns)
             {
                 try
                 {
-                    var match = Directory.EnumerateFiles(dir, pat, SearchOption.TopDirectoryOnly)
-                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                        .FirstOrDefault();
-                    if (!string.IsNullOrEmpty(match)) return match;
+                    string? best = null;
+                    foreach (var file in Directory.EnumerateFiles(dir, pat, SearchOption.TopDirectoryOnly))
+                    {
+                        if (best is null || StringComparer.OrdinalIgnoreCase.Compare(file, best) < 0)
+                        {
+                            best = file;
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(best)) return best;
                 }
                 catch { }
             }
@@ -325,21 +403,13 @@ public sealed class AdbRunner
         var jar = ResolveJarTool("APKTOOL_JAR", "apktool.jar", "apktool_*.jar", "apktool*.jar");
         if (!string.IsNullOrEmpty(jar)) return ("jar", jar);
 
-        var dirs = new[]
-        {
-            Environment.CurrentDirectory,
-            Path.Combine(AppContext.BaseDirectory, "Tools"),
-            Path.Combine(AppContext.BaseDirectory, "Tools", "apktool"),
-            Path.Combine(AppContext.BaseDirectory, "apktool"),
-            AppContext.BaseDirectory
-        };
-        foreach (var dir in dirs)
+        foreach (var dir in GetToolSearchDirs())
         {
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) continue;
-            foreach (var name in new[] { "apktool.exe", "apktool.bat" })
+            foreach (var name in ApktoolBinaryNames)
             {
                 var p = Path.Combine(dir, name);
-                if (File.Exists(p)) return (name.EndsWith(".bat") ? "bat" : "exe", p);
+                if (File.Exists(p)) return (name.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) ? "bat" : "exe", p);
             }
         }
 
@@ -352,14 +422,25 @@ public sealed class AdbRunner
         return (null, null);
     }
 
-    private static string EnsureWritableWorkspaceRoot(params string[] probeFolders)
+    private static string[] GetToolSearchDirs()
     {
-        var roots = new[]
+        var baseDir = AppContext.BaseDirectory;
+        return new[]
         {
-            AppContext.BaseDirectory,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ADB-Terminal")
+            Environment.CurrentDirectory,
+            Path.Combine(baseDir, "Tools"),
+            Path.Combine(baseDir, "Tools", "apkeditor"),
+            Path.Combine(baseDir, "Tools", "apktool"),
+            Path.Combine(baseDir, "apkeditor"),
+            Path.Combine(baseDir, "apktool"),
+            baseDir,
+            Path.Combine(LocalAppDataRoot, "Tools")
         };
+    }
 
+    private static string EnsureWritableWorkspaceRoot(string[] probeFolders)
+    {
+        var roots = new[] { AppContext.BaseDirectory, LocalAppDataRoot };
         foreach (var root in roots)
         {
             try
@@ -377,55 +458,94 @@ public sealed class AdbRunner
 
     public static (string SideloadDir, string InstallDir, string PushDir, string PullDir, string ScreenshotDir) GetAdbWorkspaceDirs()
     {
-        var root = EnsureWritableWorkspaceRoot(
-            Path.Combine("ADB", "Sideload"),
-            Path.Combine("ADB", "Install"),
-            Path.Combine("ADB", "Push"),
-            Path.Combine("ADB", "Pull"),
-            Path.Combine("ADB", "Screenshot"));
+        if (_cachedAdbWorkspaceDirs is { } cached) return cached;
 
-        return (
-            Path.Combine(root, "ADB", "Sideload"),
-            Path.Combine(root, "ADB", "Install"),
-            Path.Combine(root, "ADB", "Push"),
-            Path.Combine(root, "ADB", "Pull"),
-            Path.Combine(root, "ADB", "Screenshot"));
+        lock (WorkspaceSync)
+        {
+            if (_cachedAdbWorkspaceDirs is { } existing) return existing;
+
+            var root = EnsureWritableWorkspaceRoot(AdbWorkspaceRelativeDirs);
+            var dirs = (
+                Path.Combine(root, AdbWorkspaceRelativeDirs[0]),
+                Path.Combine(root, AdbWorkspaceRelativeDirs[1]),
+                Path.Combine(root, AdbWorkspaceRelativeDirs[2]),
+                Path.Combine(root, AdbWorkspaceRelativeDirs[3]),
+                Path.Combine(root, AdbWorkspaceRelativeDirs[4]));
+            _cachedAdbWorkspaceDirs = dirs;
+            return dirs;
+        }
     }
 
     public static (string InputDir, string OutputDir, string DecompiledDir) GetApkWorkspaceDirs()
     {
-        var root = EnsureWritableWorkspaceRoot(
-            Path.Combine("APK Modding", "Input APK"),
-            Path.Combine("APK Modding", "Output APK"),
-            Path.Combine("APK Modding", "Decompiled APK"));
+        if (_cachedApkWorkspaceDirs is { } cached) return cached;
 
-        return (
-            Path.Combine(root, "APK Modding", "Input APK"),
-            Path.Combine(root, "APK Modding", "Output APK"),
-            Path.Combine(root, "APK Modding", "Decompiled APK"));
+        lock (WorkspaceSync)
+        {
+            if (_cachedApkWorkspaceDirs is { } existing) return existing;
+
+            var root = EnsureWritableWorkspaceRoot(ApkWorkspaceRelativeDirs);
+            var dirs = (
+                Path.Combine(root, ApkWorkspaceRelativeDirs[0]),
+                Path.Combine(root, ApkWorkspaceRelativeDirs[1]),
+                Path.Combine(root, ApkWorkspaceRelativeDirs[2]));
+            _cachedApkWorkspaceDirs = dirs;
+            return dirs;
+        }
     }
 
     public static void EnsureAllWorkspaceFolders()
     {
-        _ = GetAdbWorkspaceDirs();
-        _ = GetApkWorkspaceDirs();
+        var (sl, ins, push, pull, ss) = GetAdbWorkspaceDirs();
+        var (inp, outp, dec) = GetApkWorkspaceDirs();
+        foreach (var dir in new[] { sl, ins, push, pull, ss, inp, outp, dec })
+        {
+            try { Directory.CreateDirectory(dir); } catch { }
+        }
     }
 
-    public async Task<int> RunAdbAsync(
+    public Task<int> RunAdbAsync(
         IEnumerable<string> args,
         string? targetSerial,
         Action<ChatLine> emit,
         CancellationToken externalCt = default)
     {
         var psi = CreateStartInfo(args, targetSerial);
-        return await RunStreamingProcessAsync(
-            psi,
-            "[ADB] 'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).",
-            emit,
-            externalCt).ConfigureAwait(false);
+        return RunStreamingProcessAsync(psi, AdbNotFoundMessage, emit, externalCt);
     }
 
-    public async Task<int> RunExecutableAsync(
+    public Task<int> RunFastbootAsync(
+        IEnumerable<string> args,
+        string? targetSerial,
+        Action<ChatLine> emit,
+        CancellationToken externalCt = default)
+    {
+        var fastbootExe = ResolveFastbootExecutable();
+        if (string.IsNullOrEmpty(fastbootExe))
+        {
+            emit(ChatLine.Single(
+                "[Fastboot] 'fastboot.exe' tidak ditemukan (baik di platform-tools maupun di PATH Windows).",
+                ChatColor.Red));
+            return Task.FromResult(-1);
+        }
+
+        var fullArgs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(targetSerial))
+        {
+            fullArgs.Add("-s");
+            fullArgs.Add(targetSerial);
+        }
+        fullArgs.AddRange(args);
+
+        return RunExecutableAsync(
+            fastbootExe,
+            fullArgs,
+            "[Fastboot] Gagal menjalankan fastboot.exe.",
+            emit,
+            externalCt);
+    }
+
+    public Task<int> RunExecutableAsync(
         string executable,
         IEnumerable<string> args,
         string notFoundMessage,
@@ -446,68 +566,22 @@ public sealed class AdbRunner
         {
             psi.ArgumentList.Add(arg);
         }
-        return await RunStreamingProcessAsync(psi, notFoundMessage, emit, externalCt).ConfigureAwait(false);
+        return RunStreamingProcessAsync(psi, notFoundMessage, emit, externalCt);
     }
 
-    private async Task<int> RunStreamingProcessAsync(
+    private Task<int> RunStreamingProcessAsync(
         ProcessStartInfo psi,
         string notFoundMessage,
         Action<ChatLine> emit,
-        CancellationToken externalCt)
-    {
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
-        using var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-        var stdoutDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var stderrDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        proc.OutputDataReceived += (_, e) =>
-        {
-            if (e.Data is null) stdoutDone.TrySetResult(true);
-            else emit(ChatLine.Single(e.Data, ChatColor.White));
-        };
-
-        proc.ErrorDataReceived += (_, e) =>
-        {
-            if (e.Data is null) stderrDone.TrySetResult(true);
-            else emit(ChatLine.Single(e.Data, ChatColor.Yellow));
-        };
-
-        SetActive(linkedCts, proc);
-        try
-        {
-            if (!proc.Start())
-            {
-                emit(ChatLine.Single("[ADB] Gagal memulai proses.", ChatColor.Red));
-                return -1;
-            }
-
-            proc.BeginOutputReadLine();
-            proc.BeginErrorReadLine();
-
-            try
-            {
-                await proc.WaitForExitAsync(linkedCts.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-                emit(ChatLine.Single("[ADB] Proses dihentikan oleh user.", ChatColor.Yellow));
-            }
-
-            await Task.WhenAll(stdoutDone.Task, stderrDone.Task).ConfigureAwait(false);
-            return proc.HasExited ? proc.ExitCode : -1;
-        }
-        catch (Win32Exception)
-        {
-            emit(ChatLine.Single(notFoundMessage, ChatColor.Red));
-            return -1;
-        }
-        finally
-        {
-            ClearActive(linkedCts, proc);
-        }
-    }
+        CancellationToken externalCt) =>
+        RunProcessCoreAsync(
+            psi,
+            line => emit(ChatLine.Single(line, ChatColor.White)),
+            line => emit(ChatLine.Single(line, ChatColor.Yellow)),
+            () => emit(ChatLine.Single("[ADB] Gagal memulai proses.", ChatColor.Red)),
+            () => emit(ChatLine.Single("[ADB] Proses dihentikan oleh user.", ChatColor.Yellow)),
+            () => emit(ChatLine.Single(notFoundMessage, ChatColor.Red)),
+            externalCt);
 
     public async Task<(int ExitCode, List<string> Stdout, List<string> Stderr)> RunAdbCaptureAsync(
         IEnumerable<string> args,
@@ -517,6 +591,28 @@ public sealed class AdbRunner
         var stdout = new List<string>();
         var stderr = new List<string>();
         var psi = CreateStartInfo(args, targetSerial);
+
+        var exitCode = await RunProcessCoreAsync(
+            psi,
+            line => stdout.Add(line),
+            line => stderr.Add(line),
+            onStartFailed: null,
+            onCanceled: null,
+            onNotFound: () => stderr.Add(AdbNotFoundShort),
+            externalCt).ConfigureAwait(false);
+
+        return (exitCode, stdout, stderr);
+    }
+
+    private async Task<int> RunProcessCoreAsync(
+        ProcessStartInfo psi,
+        Action<string> onStdout,
+        Action<string> onStderr,
+        Action? onStartFailed,
+        Action? onCanceled,
+        Action? onNotFound,
+        CancellationToken externalCt)
+    {
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         using var proc = new Process { StartInfo = psi };
 
@@ -526,37 +622,55 @@ public sealed class AdbRunner
         proc.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) stdoutDone.TrySetResult(true);
-            else lock (stdout) stdout.Add(e.Data);
+            else onStdout(e.Data);
         };
+
         proc.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) stderrDone.TrySetResult(true);
-            else lock (stderr) stderr.Add(e.Data);
+            else onStderr(e.Data);
         };
 
         SetActive(linkedCts, proc);
         try
         {
-            if (!proc.Start()) return (-1, stdout, stderr);
+            if (!proc.Start())
+            {
+                onStartFailed?.Invoke();
+                return -1;
+            }
+
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
 
+            var canceled = false;
             try
             {
                 await proc.WaitForExitAsync(linkedCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                canceled = true;
+                TryKillProcess(proc);
+                onCanceled?.Invoke();
             }
 
-            await Task.WhenAll(stdoutDone.Task, stderrDone.Task).ConfigureAwait(false);
-            return (proc.HasExited ? proc.ExitCode : -1, stdout, stderr);
+            var ioTask = Task.WhenAll(stdoutDone.Task, stderrDone.Task);
+            if (canceled)
+            {
+                await Task.WhenAny(ioTask, Task.Delay(1500)).ConfigureAwait(false);
+            }
+            else
+            {
+                await ioTask.ConfigureAwait(false);
+            }
+
+            return proc.HasExited ? proc.ExitCode : -1;
         }
         catch (Win32Exception)
         {
-            stderr.Add("'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).");
-            return (-1, stdout, stderr);
+            onNotFound?.Invoke();
+            return -1;
         }
         finally
         {
@@ -577,11 +691,8 @@ public sealed class AdbRunner
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        if (!string.IsNullOrEmpty(_resolvedToolsDir))
-        {
-            var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            psi.EnvironmentVariables["PATH"] = $"{_resolvedToolsDir};{curPath}";
-        }
+        ConfigureAdbEnvironment(psi);
+
         if (!string.IsNullOrEmpty(targetSerial))
         {
             psi.ArgumentList.Add("-s");
@@ -591,6 +702,12 @@ public sealed class AdbRunner
         psi.ArgumentList.Add("screencap");
         psi.ArgumentList.Add("-p");
 
+        var outputDir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(outputDir))
+        {
+            Directory.CreateDirectory(outputDir);
+        }
+
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
         using var proc = new Process { StartInfo = psi };
         SetActive(linkedCts, proc);
@@ -599,7 +716,7 @@ public sealed class AdbRunner
             if (!proc.Start()) return (false, "Gagal memulai adb exec-out screencap.");
 
             var errTask = proc.StandardError.ReadToEndAsync(linkedCts.Token);
-            await using (var fs = File.Create(outputPath))
+            await using (var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
             {
                 await proc.StandardOutput.BaseStream.CopyToAsync(fs, linkedCts.Token).ConfigureAwait(false);
             }
@@ -609,18 +726,20 @@ public sealed class AdbRunner
 
             if (proc.ExitCode != 0)
             {
-                try { File.Delete(outputPath); } catch { }
+                TryDeleteFile(outputPath);
                 return (false, string.IsNullOrWhiteSpace(errText) ? "screencap gagal." : errText.Trim());
             }
             return (true, null);
         }
         catch (Win32Exception)
         {
-            return (false, "'adb.exe' tidak ditemukan (baik bawaan maupun di PATH Windows).");
+            TryDeleteFile(outputPath);
+            return (false, AdbNotFoundShort);
         }
         catch (OperationCanceledException)
         {
-            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            TryKillProcess(proc);
+            TryDeleteFile(outputPath);
             return (false, "Screenshot dibatalkan.");
         }
         finally
@@ -631,28 +750,106 @@ public sealed class AdbRunner
 
     public async Task<List<string>> GetConnectedDevicesAsync(CancellationToken ct = default)
     {
-        var psi = CreateStartInfo(new[] { "devices" }, null);
-        using var proc = new Process { StartInfo = psi };
+        var adbTask = QueryAdbDevicesAsync(ct);
+        var fastbootTask = QueryFastbootDevicesAsync(ct);
+
+        await Task.WhenAll(adbTask, fastbootTask).ConfigureAwait(false);
+
+        var adbDevices = await adbTask.ConfigureAwait(false);
+        var fastbootDevices = await fastbootTask.ConfigureAwait(false);
+
+        if (fastbootDevices.Count == 0) return adbDevices;
+        if (adbDevices.Count == 0) return fastbootDevices;
+
+        var seen = new HashSet<string>(adbDevices, StringComparer.OrdinalIgnoreCase);
+        foreach (var serial in fastbootDevices)
+        {
+            if (seen.Add(serial))
+            {
+                adbDevices.Add(serial);
+            }
+        }
+        return adbDevices;
+    }
+
+    private async Task<List<string>> QueryAdbDevicesAsync(CancellationToken ct)
+    {
+        var list = new List<string>();
         try
         {
-            if (!proc.Start()) return new List<string>();
-            var output = await proc.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
-            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var psi = CreateStartInfo(new[] { "devices" }, null);
+            var output = await RunQuickCaptureStdoutAsync(psi, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(output)) return list;
 
-            var list = new List<string>();
-            foreach (var rawLine in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(1))
+            var lines = output.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 1; i < lines.Length; i++)
             {
-                var m = Regex.Match(rawLine.Trim(), @"^(\S+)\s+(device|recovery|sideload)\b");
+                var m = AdbDeviceLineRegex.Match(lines[i].Trim());
                 if (m.Success)
                 {
                     list.Add(m.Groups[1].Value);
                 }
             }
-            return list;
         }
-        catch
+        catch { }
+        return list;
+    }
+
+    private async Task<List<string>> QueryFastbootDevicesAsync(CancellationToken ct)
+    {
+        var list = new List<string>();
+        try
         {
-            return new List<string>();
+            var fbExe = ResolveFastbootExecutable();
+            if (string.IsNullOrEmpty(fbExe)) return list;
+
+            var fbPsi = new ProcessStartInfo(fbExe)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            fbPsi.ArgumentList.Add("devices");
+
+            var output = await RunQuickCaptureStdoutAsync(fbPsi, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(output)) return list;
+
+            foreach (var rawLine in output.Split(LineSeparators, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = rawLine.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 2
+                    && (parts[1].Equals("fastboot", StringComparison.OrdinalIgnoreCase)
+                        || parts[1].Equals("device", StringComparison.OrdinalIgnoreCase)))
+                {
+                    list.Add(parts[0]);
+                }
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    private static async Task<string?> RunQuickCaptureStdoutAsync(ProcessStartInfo psi, CancellationToken ct)
+    {
+        using var proc = new Process { StartInfo = psi };
+        if (!proc.Start()) return null;
+
+        // Baca stdout dan stderr secara paralel agar tidak deadlock saat buffer penuh
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask, proc.WaitForExitAsync(ct)).ConfigureAwait(false);
+            return await stdoutTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            TryKillProcess(proc);
+            throw;
         }
     }
 
@@ -668,11 +865,8 @@ public sealed class AdbRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
-        if (!string.IsNullOrEmpty(_resolvedToolsDir))
-        {
-            var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            psi.EnvironmentVariables["PATH"] = $"{_resolvedToolsDir};{curPath}";
-        }
+        ConfigureAdbEnvironment(psi);
+
         if (!string.IsNullOrEmpty(targetSerial))
         {
             psi.ArgumentList.Add("-s");
@@ -683,6 +877,13 @@ public sealed class AdbRunner
             psi.ArgumentList.Add(arg);
         }
         return psi;
+    }
+
+    private void ConfigureAdbEnvironment(ProcessStartInfo psi)
+    {
+        if (string.IsNullOrEmpty(_resolvedToolsDir)) return;
+        var curPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        psi.Environment["PATH"] = $"{_resolvedToolsDir}{Path.PathSeparator}{curPath}";
     }
 
     private void SetActive(CancellationTokenSource cts, Process proc)
@@ -697,11 +898,41 @@ public sealed class AdbRunner
 
     private void ClearActive(CancellationTokenSource cts, Process proc)
     {
+        var cleared = false;
         lock (_sync)
         {
-            if (ReferenceEquals(_activeCts, cts)) _activeCts = null;
-            if (ReferenceEquals(_activeProcess, proc)) _activeProcess = null;
+            if (ReferenceEquals(_activeCts, cts))
+            {
+                _activeCts = null;
+                cleared = true;
+            }
+            if (ReferenceEquals(_activeProcess, proc))
+            {
+                _activeProcess = null;
+                cleared = true;
+            }
         }
-        RunningStateChanged?.Invoke(false);
+        if (cleared) RunningStateChanged?.Invoke(false);
+    }
+
+    private static void TryKillProcess(Process? proc)
+    {
+        try
+        {
+            if (proc is not null && !proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+        }
+        catch { }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch { }
     }
 }

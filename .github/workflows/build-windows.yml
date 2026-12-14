@@ -37,7 +37,7 @@ jobs:
           Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $rawZip
           Expand-Archive -Path $rawZip -DestinationPath "dist/tools-extract" -Force
 
-          $needed = @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll', 'NOTICE.txt')
+          $needed = @('adb.exe', 'fastboot.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'libwinpthread-1.dll', 'NOTICE.txt')
           foreach ($file in $needed) {
             $src = "dist/tools-extract/platform-tools/$file"
             if (Test-Path $src) {

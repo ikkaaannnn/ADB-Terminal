@@ -7,6 +7,10 @@ namespace AdbTerminal.Services;
 public sealed class CommandDispatcher
 {
     private static readonly Regex TokenRegex = new(@"""([^""]*)""?|'([^']*)'?|(\S+)", RegexOptions.Compiled);
+    private static readonly Regex InvalidSerialCharRegex = new(@"[:\\/*?<>|]", RegexOptions.Compiled);
+
+    private static readonly string CurrentUser =
+        string.IsNullOrWhiteSpace(Environment.UserName) ? "Player" : Environment.UserName;
 
     private static readonly Dictionary<string, string> KeyMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -52,13 +56,12 @@ public sealed class CommandDispatcher
         if (string.IsNullOrEmpty(trimmed)) return;
 
         var ts = DateTime.Now.ToString("HH:mm:ss");
-        var user = string.IsNullOrWhiteSpace(Environment.UserName) ? "Player" : Environment.UserName;
 
         if (!trimmed.StartsWith('/'))
         {
             emit(ChatLine.Of(
                 new ChatSegment($"[{ts}] ", ChatColor.DarkGray),
-                new ChatSegment($"<{user}> ", ChatColor.Green),
+                new ChatSegment($"<{CurrentUser}> ", ChatColor.Green),
                 new ChatSegment(trimmed, ChatColor.White)));
             return;
         }
@@ -66,13 +69,13 @@ public sealed class CommandDispatcher
         var tokens = SplitCommandLine(trimmed);
         if (tokens.Count == 0) return;
 
-        var cmd = tokens[0].ToLowerInvariant();
-        if (cmd == "/clear-chat")
+        var firstToken = tokens[0];
+        if (firstToken.Equals("/clear-chat", StringComparison.OrdinalIgnoreCase))
         {
             onClearChat();
             return;
         }
-        if (cmd == "/exit")
+        if (firstToken.Equals("/exit", StringComparison.OrdinalIgnoreCase))
         {
             onExit();
             return;
@@ -82,7 +85,7 @@ public sealed class CommandDispatcher
         {
             emit(ChatLine.Of(
                 new ChatSegment($"[{ts}] ", ChatColor.DarkGray),
-                new ChatSegment($"<{user}> ", ChatColor.Cyan),
+                new ChatSegment($"<{CurrentUser}> ", ChatColor.Cyan),
                 new ChatSegment(trimmed, ChatColor.DarkGray)));
         }
 
@@ -105,12 +108,9 @@ public sealed class CommandDispatcher
         }
 
         string? Arg(int index) => index < tokens.Count ? tokens[index] : null;
-        string Tag() => string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[ADB:{targetSerial}]";
-        void Log(string msg, ChatColor color = ChatColor.Gray) => emit(ChatLine.Single($"{Tag()} {msg}", color));
-        void Err(string msg, string? preview = null)
-        {
-            foreach (var l in HelpCatalog.RenderError(msg, preview)) emit(l);
-        }
+        var tag = string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[ADB:{targetSerial}]";
+        void Log(string msg, ChatColor color = ChatColor.Gray) => emit(ChatLine.Single($"{tag} {msg}", color));
+        void Err(string msg, string? preview = null) => EmitError(emit, msg, preview);
 
         switch (cmd)
         {
@@ -126,7 +126,7 @@ public sealed class CommandDispatcher
                 }
                 emit(ChatLine.Of(
                     new ChatSegment("[Server] ", ChatColor.Magenta),
-                    new ChatSegment(string.Join(" ", tokens.Skip(1)), ChatColor.White)));
+                    new ChatSegment(JoinArgs(tokens, 1), ChatColor.White)));
                 break;
 
             case "/stop":
@@ -143,7 +143,7 @@ public sealed class CommandDispatcher
                 break;
 
             case "/execute":
-                await HandleExecuteAsync(tokens, emit, onClearChat, onExit, ct).ConfigureAwait(false);
+                await HandleExecuteAsync(tokens, emit, onClearChat, onExit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/dev":
@@ -151,27 +151,27 @@ public sealed class CommandDispatcher
                 break;
 
             case "/app":
-                await HandleAppAsync(tokens.Skip(1).ToList(), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleAppAsync(SliceArgs(tokens, 1), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/install":
-                await HandleAppAsync(new List<string> { "install", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleAppAsync(new List<string>(2) { "install", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/list":
             {
-                var subTokens = new List<string> { "list", Arg(1) ?? "all" };
+                var subTokens = new List<string>(3) { "list", Arg(1) ?? "all" };
                 if (Arg(2) is { } flt) subTokens.Add(flt);
                 await HandleAppAsync(subTokens, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
             }
 
             case "/clear":
-                await HandleAppAsync(new List<string> { "clear", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleAppAsync(new List<string>(2) { "clear", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/kill":
-                await HandleAppAsync(new List<string> { "kill", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleAppAsync(new List<string>(2) { "kill", Arg(1) ?? string.Empty }, targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/battery":
@@ -187,15 +187,15 @@ public sealed class CommandDispatcher
                 break;
 
             case "/input":
-                await HandleInputAsync(tokens.Skip(1).ToList(), targetSerial, emit, Err, ct).ConfigureAwait(false);
+                await HandleInputAsync(SliceArgs(tokens, 1), targetSerial, emit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/file":
-                await HandleFileAsync(tokens.Skip(1).ToList(), targetSerial, emit, Err, ct).ConfigureAwait(false);
+                await HandleFileAsync(SliceArgs(tokens, 1), targetSerial, emit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/cd":
-                HandleCd(tokens.Count > 1 ? string.Join(" ", tokens.Skip(1)) : null, Log, Err);
+                HandleCd(tokens.Count > 1 ? JoinArgs(tokens, 1) : null, Log, Err);
                 break;
 
             case "/gamerule":
@@ -211,23 +211,31 @@ public sealed class CommandDispatcher
                 break;
 
             case "/sideload":
-                await HandleSideloadAsync(tokens.Skip(1).ToList(), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleSideloadAsync(SliceArgs(tokens, 1), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/twrp":
-                await HandleTwrpAsync(tokens.Skip(1).ToList(), targetSerial, emit, Err, ct).ConfigureAwait(false);
+                await HandleTwrpAsync(SliceArgs(tokens, 1), targetSerial, emit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/apkeditor":
-                await HandleApkEditorAsync(tokens.Skip(1).ToList(), emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleApkEditorAsync(SliceArgs(tokens, 1), emit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/apktool":
-                await HandleApktoolAsync(tokens.Skip(1).ToList(), emit, Log, Err, ct).ConfigureAwait(false);
+                await HandleApktoolAsync(SliceArgs(tokens, 1), emit, Err, ct).ConfigureAwait(false);
                 break;
 
             case "/apksigner":
-                await HandleApkSignerAsync(tokens.Skip(1).ToList(), emit, Err, ct).ConfigureAwait(false);
+                await HandleApkSignerAsync(SliceArgs(tokens, 1), emit, Err, ct).ConfigureAwait(false);
+                break;
+
+            case "/fastboot":
+                await HandleFastbootAsync(SliceArgs(tokens, 1), targetSerial, emit, Log, Err, ct).ConfigureAwait(false);
+                break;
+
+            case "/tools":
+                HandleTools(emit);
                 break;
 
             default:
@@ -241,32 +249,33 @@ public sealed class CommandDispatcher
         Action<ChatLine> emit,
         Action onClearChat,
         Action onExit,
+        Action<string, string?> err,
         CancellationToken ct)
     {
         if (tokens.Count < 4 || !tokens[2].Equals("run", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var l in HelpCatalog.RenderError(
-                         "Expected '/execute <@a|@s|@usb|@wifi|@d:serial> run <command> [args...]'",
-                         string.Join(" ", tokens.Take(3))))
-                emit(l);
+            err(
+                "Expected '/execute <@a|@s|@usb|@wifi|@d:serial> run <command> [args...]'",
+                string.Join(" ", tokens.Take(3)));
             return;
         }
 
         var selector = tokens[1];
         var subCmd = tokens[3].StartsWith('/') ? tokens[3] : $"/{tokens[3]}";
-        var subTokens = new List<string> { subCmd };
-        subTokens.AddRange(tokens.Skip(4));
+        var subTokens = new List<string>(tokens.Count - 3) { subCmd };
+        for (var i = 4; i < tokens.Count; i++) subTokens.Add(tokens[i]);
 
         if (!HelpCatalog.TryResolve(subCmd, out _))
         {
-            foreach (var l in HelpCatalog.RenderError($"Unknown command '{tokens[3]}'", $"/execute {selector} run {tokens[3]}"))
-                emit(l);
+            err($"Unknown command '{tokens[3]}'", $"/execute {selector} run {tokens[3]}");
             return;
         }
 
+        var subRawLine = string.Join(" ", subTokens);
+
         if (selector.Equals("@s", StringComparison.OrdinalIgnoreCase))
         {
-            await ExecuteTokensAsync(subTokens, string.Join(" ", subTokens), emit, onClearChat, onExit, null, ct).ConfigureAwait(false);
+            await ExecuteTokensAsync(subTokens, subRawLine, emit, onClearChat, onExit, null, ct).ConfigureAwait(false);
             return;
         }
 
@@ -276,44 +285,43 @@ public sealed class CommandDispatcher
             var serial = selector[3..];
             if (string.IsNullOrWhiteSpace(serial))
             {
-                foreach (var l in HelpCatalog.RenderError("Expected serial setelah '@d:'", $"/execute {selector}"))
-                    emit(l);
+                err("Expected serial setelah '@d:'", $"/execute {selector}");
                 return;
             }
-            targets = new List<string> { serial };
+            targets = new List<string>(1) { serial };
         }
         else
         {
+            var selectorKey = selector.ToLowerInvariant();
+            if (selectorKey is not ("@a" or "@usb" or "@wifi"))
+            {
+                err(
+                    $"Unknown selector '{selector}'. Gunakan @a, @s, @usb, @wifi, atau @d:<serial>",
+                    $"/execute {selector}");
+                return;
+            }
+
             var devices = await _adb.GetConnectedDevicesAsync(ct).ConfigureAwait(false);
-            targets = selector.ToLowerInvariant() switch
+            targets = selectorKey switch
             {
                 "@a" => devices,
                 "@usb" => devices.Where(d => !d.Contains(':')).ToList(),
                 "@wifi" => devices.Where(d => d.Contains(':')).ToList(),
                 _ => new List<string>()
             };
-
-            if (selector.ToLowerInvariant() is not ("@a" or "@usb" or "@wifi"))
-            {
-                foreach (var l in HelpCatalog.RenderError(
-                             $"Unknown selector '{selector}'. Gunakan @a, @s, @usb, @wifi, atau @d:<serial>",
-                             $"/execute {selector}"))
-                    emit(l);
-                return;
-            }
         }
 
         if (targets.Count == 0)
         {
-            foreach (var l in HelpCatalog.RenderError($"No entity/device was found matching '{selector}'", $"/execute {selector}"))
-                emit(l);
+            err($"No entity/device was found matching '{selector}'", $"/execute {selector}");
             return;
         }
 
         foreach (var serial in targets)
         {
+            if (ct.IsCancellationRequested) break;
             emit(ChatLine.Single($"[ADB:{serial}] Menjalankan {subCmd} pada target '{serial}'...", ChatColor.Cyan));
-            await ExecuteTokensAsync(subTokens, string.Join(" ", subTokens), emit, onClearChat, onExit, serial, ct).ConfigureAwait(false);
+            await ExecuteTokensAsync(subTokens, subRawLine, emit, onClearChat, onExit, serial, ct).ConfigureAwait(false);
         }
     }
 
@@ -333,8 +341,11 @@ public sealed class CommandDispatcher
                 break;
             case "wifi":
                 if (string.IsNullOrWhiteSpace(arg1)) { err("Expected IP address", "/dev wifi "); return; }
-                await _adb.RunAdbAsync(new[] { "tcpip", "5555" }, targetSerial, emit, ct).ConfigureAwait(false);
-                await _adb.RunAdbAsync(new[] { "connect", $"{arg1}:5555" }, null, emit, ct).ConfigureAwait(false);
+                var tcpCode = await _adb.RunAdbAsync(new[] { "tcpip", "5555" }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (tcpCode == 0 && !ct.IsCancellationRequested)
+                {
+                    await _adb.RunAdbAsync(new[] { "connect", $"{arg1}:5555" }, null, emit, ct).ConfigureAwait(false);
+                }
                 break;
             case "pair":
                 if (string.IsNullOrWhiteSpace(arg1)) { err("Expected host:port", "/dev pair "); return; }
@@ -351,8 +362,9 @@ public sealed class CommandDispatcher
             case "reload":
                 log("Reloading ADB server...", ChatColor.Yellow);
                 await _adb.RunAdbAsync(new[] { "kill-server" }, null, emit, ct).ConfigureAwait(false);
-                await _adb.RunAdbAsync(new[] { "start-server" }, null, emit, ct).ConfigureAwait(false);
-                log("ADB server siap!", ChatColor.Green);
+                if (ct.IsCancellationRequested) return;
+                var startCode = await _adb.RunAdbAsync(new[] { "start-server" }, null, emit, ct).ConfigureAwait(false);
+                if (startCode == 0) log("ADB server siap!", ChatColor.Green);
                 break;
             case "path":
             {
@@ -400,9 +412,13 @@ public sealed class CommandDispatcher
                 await _adb.RunAdbAsync(new[] { "install", "-r", "-d", ResolveApkInstallPath(dApk) }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "multi":
+            {
                 if (args.Count < 2) { err("Expected daftar file APK", "/app multi "); return; }
-                await _adb.RunAdbAsync(new[] { "install-multiple" }.Concat(args.Skip(1).Select(ResolveApkInstallPath)), targetSerial, emit, ct).ConfigureAwait(false);
+                var multiArgs = new List<string>(args.Count) { "install-multiple" };
+                for (var i = 1; i < args.Count; i++) multiArgs.Add(ResolveApkInstallPath(args[i]));
+                await _adb.RunAdbAsync(multiArgs, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
+            }
             case "uninstall":
                 if (A(1) is not { } uPkg) { err("Expected package name", "/app uninstall "); return; }
                 var uArgs = string.Equals(A(2), "keep", StringComparison.OrdinalIgnoreCase)
@@ -590,7 +606,7 @@ public sealed class CommandDispatcher
                 var ssDir = AdbRunner.GetAdbWorkspaceDirs().ScreenshotDir;
                 var suffix = string.IsNullOrEmpty(targetSerial)
                     ? string.Empty
-                    : "_" + Regex.Replace(targetSerial, @"[:\\/*?<>|]", "_");
+                    : "_" + InvalidSerialCharRegex.Replace(targetSerial, "_");
                 var filePath = Path.Combine(ssDir, $"ss_{DateTime.Now:yyyyMMdd_HHmmss}{suffix}.png");
                 var (ok, error) = await _adb.CaptureScreenshotAsync(targetSerial, filePath, ct).ConfigureAwait(false);
                 if (ok) log($"Screenshot tersimpan: {filePath}", ChatColor.Green);
@@ -627,17 +643,17 @@ public sealed class CommandDispatcher
         switch (action)
         {
             case "tap":
-                if (args.Count < 3) { err("Expected <x> <y>", $"/input tap {string.Join(" ", args.Skip(1))}"); return; }
+                if (args.Count < 3) { err("Expected <x> <y>", $"/input tap {JoinArgs(args, 1)}"); return; }
                 await _adb.RunAdbAsync(new[] { "shell", "input", "tap", args[1], args[2] }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "swipe":
-                if (args.Count < 5) { err("Expected <x1> <y1> <x2> <y2> [ms]", $"/input swipe {string.Join(" ", args.Skip(1))}"); return; }
+                if (args.Count < 5) { err("Expected <x1> <y1> <x2> <y2> [ms]", $"/input swipe {JoinArgs(args, 1)}"); return; }
                 var ms = args.Count >= 6 ? args[5] : "300";
                 await _adb.RunAdbAsync(new[] { "shell", "input", "swipe", args[1], args[2], args[3], args[4], ms }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "text":
                 if (args.Count < 2) { err("Expected teks", "/input text "); return; }
-                var encoded = string.Join(" ", args.Skip(1)).Replace(" ", "%s");
+                var encoded = JoinArgs(args, 1).Replace(" ", "%s");
                 await _adb.RunAdbAsync(new[] { "shell", "input", "text", encoded }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "key":
@@ -721,19 +737,26 @@ public sealed class CommandDispatcher
             return;
         }
 
-        switch (rule.ToLowerInvariant())
+        var ruleLower = rule.ToLowerInvariant();
+        switch (ruleLower)
         {
             case "anim":
-                await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "window_animation_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
-                await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "transition_animation_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
-                await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "animator_duration_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
-                log($"Gamerule anim is now set to: {value}x", ChatColor.Green);
+            {
+                var c1 = await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "window_animation_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (c1 != 0 || ct.IsCancellationRequested) return;
+                var c2 = await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "transition_animation_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (c2 != 0 || ct.IsCancellationRequested) return;
+                var c3 = await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "animator_duration_scale", value }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (c3 == 0) log($"Gamerule anim is now set to: {value}x", ChatColor.Green);
                 break;
+            }
 
             case "brightness":
-                await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "system", "screen_brightness", value }, targetSerial, emit, ct).ConfigureAwait(false);
-                log($"Gamerule brightness is now set to: {value}", ChatColor.Green);
+            {
+                var bc = await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "system", "screen_brightness", value }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (bc == 0) log($"Gamerule brightness is now set to: {value}", ChatColor.Green);
                 break;
+            }
 
             case "airplane":
             {
@@ -744,8 +767,8 @@ public sealed class CommandDispatcher
                     _ => null
                 };
                 if (v is null) { err("Expected true/false/on/off/1/0", $"/gamerule airplane {value}"); return; }
-                await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "airplane_mode_on", v }, targetSerial, emit, ct).ConfigureAwait(false);
-                log($"Gamerule airplane is now set to: {value}", ChatColor.Green);
+                var ac = await _adb.RunAdbAsync(new[] { "shell", "settings", "put", "global", "airplane_mode_on", v }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (ac == 0) log($"Gamerule airplane is now set to: {value}", ChatColor.Green);
                 break;
             }
 
@@ -759,8 +782,8 @@ public sealed class CommandDispatcher
                     _ => null
                 };
                 if (v is null) { err("Expected enable/disable/on/off", $"/gamerule {rule} {value}"); return; }
-                await _adb.RunAdbAsync(new[] { "shell", "svc", rule.ToLowerInvariant(), v }, targetSerial, emit, ct).ConfigureAwait(false);
-                log($"Gamerule {rule.ToLowerInvariant()} is now set to: {v}", ChatColor.Green);
+                var sc = await _adb.RunAdbAsync(new[] { "shell", "svc", ruleLower, v }, targetSerial, emit, ct).ConfigureAwait(false);
+                if (sc == 0) log($"Gamerule {ruleLower} is now set to: {v}", ChatColor.Green);
                 break;
             }
 
@@ -777,7 +800,8 @@ public sealed class CommandDispatcher
         Action<string, string?> err,
         CancellationToken ct)
     {
-        switch (mode.ToLowerInvariant())
+        var lower = mode.ToLowerInvariant();
+        switch (lower)
         {
             case "system":
                 await _adb.RunAdbAsync(new[] { "reboot" }, targetSerial, emit, ct).ConfigureAwait(false);
@@ -785,7 +809,7 @@ public sealed class CommandDispatcher
             case "recovery":
             case "bootloader":
             case "edl":
-                await _adb.RunAdbAsync(new[] { "reboot", mode.ToLowerInvariant() }, targetSerial, emit, ct).ConfigureAwait(false);
+                await _adb.RunAdbAsync(new[] { "reboot", lower }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             default:
                 err($"Unknown reboot mode '{mode}'. Pilih: system, recovery, bootloader, edl", $"/reboot {mode}");
@@ -852,7 +876,10 @@ public sealed class CommandDispatcher
                 if (target == "both")
                 {
                     await _adb.RunAdbAsync(new[] { "shell", "twrp", "wipe", "cache" }, targetSerial, emit, ct).ConfigureAwait(false);
-                    await _adb.RunAdbAsync(new[] { "shell", "twrp", "wipe", "dalvik" }, targetSerial, emit, ct).ConfigureAwait(false);
+                    if (!ct.IsCancellationRequested)
+                    {
+                        await _adb.RunAdbAsync(new[] { "shell", "twrp", "wipe", "dalvik" }, targetSerial, emit, ct).ConfigureAwait(false);
+                    }
                 }
                 else
                 {
@@ -871,8 +898,12 @@ public sealed class CommandDispatcher
                 await _adb.RunAdbAsync(new[] { "shell", "twrp", "decrypt", pin }, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
             case "raw":
-                await _adb.RunAdbAsync(new[] { "shell", "twrp" }.Concat(args.Skip(1)), targetSerial, emit, ct).ConfigureAwait(false);
+            {
+                var rawArgs = new List<string>(args.Count + 1) { "shell", "twrp" };
+                for (var i = 1; i < args.Count; i++) rawArgs.Add(args[i]);
+                await _adb.RunAdbAsync(rawArgs, targetSerial, emit, ct).ConfigureAwait(false);
                 break;
+            }
             default:
                 err($"Unknown subcommand '{action}'", $"/twrp {action}");
                 break;
@@ -940,15 +971,10 @@ public sealed class CommandDispatcher
 
         if (Directory.Exists(resolved))
         {
-            var zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.TopDirectoryOnly)
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
+            var zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.TopDirectoryOnly).ToList();
             if (zips.Count == 0)
             {
-                zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.AllDirectories)
-                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                zips = Directory.EnumerateFiles(resolved, "*.zip", SearchOption.AllDirectories).ToList();
             }
 
             if (zips.Count == 0)
@@ -965,6 +991,7 @@ public sealed class CommandDispatcher
                 return;
             }
 
+            zips.Sort(StringComparer.OrdinalIgnoreCase);
             log($"Ditemukan {zips.Count} file .zip di '{resolved}'. Pilih salah satu:", ChatColor.Yellow);
             foreach (var z in zips)
             {
@@ -1011,7 +1038,6 @@ public sealed class CommandDispatcher
     private async Task HandleApkEditorAsync(
         List<string> args,
         Action<ChatLine> emit,
-        Action<string, ChatColor> log,
         Action<string, string?> err,
         CancellationToken ct)
     {
@@ -1028,28 +1054,14 @@ public sealed class CommandDispatcher
 
         if (action == "path")
         {
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"JAR          : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Decompiled   : {decDir}", ChatColor.Gray)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
+            EmitApkToolPathInfo(emit, "[APKEditor] ", ChatColor.Yellow, "JAR", jarPath, javaExe, inDir, decDir, outDir);
             return;
         }
 
         if (jarPath is null)
         {
             err(
-                $"APKEditor.jar tidak ditemukan. Letakkan di '{AppContext.BaseDirectory}tools\\' atau set APKEDITOR_JAR.",
+                $"APKEditor.jar tidak ditemukan. Letakkan di '{Path.Combine(AppContext.BaseDirectory, "Tools")}\\' atau set APKEDITOR_JAR.",
                 $"/apkeditor {action}");
             return;
         }
@@ -1060,8 +1072,9 @@ public sealed class CommandDispatcher
             return;
         }
 
-        var jarArgs = new List<string> { "-jar", jarPath };
+        var jarArgs = new List<string>(args.Count + 4) { "-jar", jarPath };
         string? autoOut = null;
+
         if (action == "raw")
         {
             if (args.Count < 2)
@@ -1069,7 +1082,7 @@ public sealed class CommandDispatcher
                 err("Expected argumen untuk '/apkeditor raw <args...>'", "/apkeditor raw ");
                 return;
             }
-            jarArgs.AddRange(args.Skip(1));
+            AppendArgs(jarArgs, args, 1);
         }
         else if (action is "d" or "b" or "m" or "p" or "x" or "info")
         {
@@ -1080,26 +1093,20 @@ public sealed class CommandDispatcher
             }
 
             jarArgs.Add(action);
-            var rest = args.Skip(1).ToList();
-            var hasInputFlag = rest.Any(r => r.Equals("-i", StringComparison.OrdinalIgnoreCase));
-            var hasOutputFlag = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase));
+            var hasInputFlag = HasAnyFlag(args, 1, "-i");
+            var hasOutputFlag = HasAnyFlag(args, 1, "-o");
             var inputBaseDir = action == "b" ? decDir : inDir;
 
-            if (!hasInputFlag && !rest[0].StartsWith('-'))
+            if (!hasInputFlag && !args[1].StartsWith('-'))
             {
-                var inputPath = ResolveWithWorkspace(rest[0], inputBaseDir);
+                var inputPath = ResolveWithWorkspace(args[1], inputBaseDir);
                 jarArgs.Add("-i");
                 jarArgs.Add(inputPath);
-                jarArgs.AddRange(rest.Skip(1));
+                AppendArgs(jarArgs, args, 2);
 
                 if (!hasOutputFlag && action != "info")
                 {
-                    var cleanInput = inputPath.TrimEnd('\\', '/');
-                    var name = action == "b"
-                        ? Path.GetFileName(cleanInput)
-                        : Path.GetFileNameWithoutExtension(cleanInput);
-                    if (string.IsNullOrWhiteSpace(name)) name = "output";
-
+                    var name = GetAutoOutputBaseName(inputPath, isDirectoryInput: action == "b");
                     autoOut = action switch
                     {
                         "d" => Path.Combine(decDir, name),
@@ -1118,7 +1125,7 @@ public sealed class CommandDispatcher
             }
             else
             {
-                jarArgs.AddRange(rest);
+                AppendArgs(jarArgs, args, 1);
             }
         }
         else
@@ -1127,15 +1134,7 @@ public sealed class CommandDispatcher
             return;
         }
 
-        emit(ChatLine.Of(
-            new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-            new ChatSegment($"Menjalankan {Path.GetFileName(jarPath)}...", ChatColor.Gray)));
-        if (!string.IsNullOrEmpty(autoOut))
-        {
-            emit(ChatLine.Of(
-                new ChatSegment("[APKEditor] ", ChatColor.Yellow),
-                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
-        }
+        EmitToolBanner(emit, "[APKEditor] ", ChatColor.Yellow, jarPath, autoOut);
         await _adb.RunExecutableAsync(
             javaExe,
             jarArgs,
@@ -1147,7 +1146,6 @@ public sealed class CommandDispatcher
     private async Task HandleApktoolAsync(
         List<string> args,
         Action<ChatLine> emit,
-        Action<string, ChatColor> log,
         Action<string, string?> err,
         CancellationToken ct)
     {
@@ -1164,65 +1162,46 @@ public sealed class CommandDispatcher
 
         if (action == "path")
         {
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Tool         : {(toolPath is not null ? $"{toolPath} ({kind})" : "Tidak ditemukan")}", toolPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Decompiled   : {decDir}", ChatColor.Gray)));
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
+            var toolDisplay = toolPath is not null ? $"{toolPath} ({kind})" : null;
+            EmitApkToolPathInfo(emit, "[Apktool] ", ChatColor.Magenta, "Tool", toolDisplay, javaExe, inDir, decDir, outDir);
             return;
         }
 
         if (kind is null || toolPath is null)
         {
             err(
-                $"Apktool tidak ditemukan. Letakkan apktool.jar/apktool.bat di '{AppContext.BaseDirectory}tools\\' atau tambahkan ke PATH.",
+                $"Apktool tidak ditemukan. Letakkan apktool.jar/apktool.bat di '{Path.Combine(AppContext.BaseDirectory, "Tools")}\\' atau tambahkan ke PATH.",
                 $"/apktool {action}");
             return;
         }
 
-        var toolArgs = new List<string>();
+        var toolArgs = new List<string>(args.Count + 3);
         string? autoOut = null;
         switch (action)
         {
             case "d":
             case "b":
             case "if":
+            {
                 if (args.Count < 2)
                 {
                     err($"Expected target file/folder untuk '/apktool {action} <target>'", $"/apktool {action} ");
                     return;
                 }
                 toolArgs.Add(action);
-                var rest = args.Skip(1).ToList();
-                var target = rest[0];
-                var hasOutputFlag = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase)
-                                               || r.Equals("--output", StringComparison.OrdinalIgnoreCase));
+                var target = args[1];
+                var hasOutputFlag = HasAnyFlag(args, 1, "-o", "--output");
                 if (!target.StartsWith('-'))
                 {
                     var wsBase = action == "b" ? decDir : inDir;
                     target = ResolveWithWorkspace(target, wsBase);
                 }
                 toolArgs.Add(target);
-                toolArgs.AddRange(rest.Skip(1));
+                AppendArgs(toolArgs, args, 2);
 
                 if (!hasOutputFlag && !target.StartsWith('-') && action is "d" or "b")
                 {
-                    var cleanTarget = target.TrimEnd('\\', '/');
-                    var name = action == "b"
-                        ? Path.GetFileName(cleanTarget)
-                        : Path.GetFileNameWithoutExtension(cleanTarget);
-                    if (string.IsNullOrWhiteSpace(name)) name = "output";
-
+                    var name = GetAutoOutputBaseName(target, isDirectoryInput: action == "b");
                     autoOut = action == "d"
                         ? Path.Combine(decDir, name)
                         : Path.Combine(outDir, $"{name}.apk");
@@ -1230,11 +1209,12 @@ public sealed class CommandDispatcher
                     toolArgs.Add(autoOut);
                 }
                 break;
+            }
 
             case "empty-framework-dir":
             case "list-frameworks":
                 toolArgs.Add(action);
-                toolArgs.AddRange(args.Skip(1));
+                AppendArgs(toolArgs, args, 1);
                 break;
 
             case "version":
@@ -1247,7 +1227,7 @@ public sealed class CommandDispatcher
                     err("Expected argumen untuk '/apktool raw <args...>'", "/apktool raw ");
                     return;
                 }
-                toolArgs.AddRange(args.Skip(1));
+                AppendArgs(toolArgs, args, 1);
                 break;
 
             default:
@@ -1255,15 +1235,7 @@ public sealed class CommandDispatcher
                 return;
         }
 
-        emit(ChatLine.Of(
-            new ChatSegment("[Apktool] ", ChatColor.Magenta),
-            new ChatSegment($"Menjalankan {Path.GetFileName(toolPath)}...", ChatColor.Gray)));
-        if (!string.IsNullOrEmpty(autoOut))
-        {
-            emit(ChatLine.Of(
-                new ChatSegment("[Apktool] ", ChatColor.Magenta),
-                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
-        }
+        EmitToolBanner(emit, "[Apktool] ", ChatColor.Magenta, toolPath, autoOut);
         if (kind == "jar")
         {
             if (javaExe is null)
@@ -1271,13 +1243,13 @@ public sealed class CommandDispatcher
                 err("java.exe tidak ditemukan di PATH atau JAVA_HOME. Install Java (JRE/JDK) terlebih dahulu.", "/apktool");
                 return;
             }
-            var jarArgs = new List<string> { "-jar", toolPath };
+            var jarArgs = new List<string>(toolArgs.Count + 2) { "-jar", toolPath };
             jarArgs.AddRange(toolArgs);
             await _adb.RunExecutableAsync(javaExe, jarArgs, "[Apktool] Gagal menjalankan java.exe untuk apktool.jar.", emit, ct).ConfigureAwait(false);
         }
         else if (kind == "bat")
         {
-            var cmdArgs = new List<string> { "/c", toolPath };
+            var cmdArgs = new List<string>(toolArgs.Count + 2) { "/c", toolPath };
             cmdArgs.AddRange(toolArgs);
             await _adb.RunExecutableAsync("cmd.exe", cmdArgs, "[Apktool] Gagal menjalankan apktool.bat.", emit, ct).ConfigureAwait(false);
         }
@@ -1306,25 +1278,14 @@ public sealed class CommandDispatcher
 
         if (action == "path")
         {
-            emit(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment($"JAR          : {jarPath ?? "Tidak ditemukan"}", jarPath is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
-            emit(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
+            EmitApkToolPathInfo(emit, "[APKSigner] ", ChatColor.Cyan, "JAR", jarPath, javaExe, inDir, decDir: null, outDir);
             return;
         }
 
         if (jarPath is null)
         {
             err(
-                $"uber-apk-signer.jar tidak ditemukan. Letakkan di '{AppContext.BaseDirectory}Tools\\' atau set APKSIGNER_JAR.",
+                $"uber-apk-signer.jar tidak ditemukan. Letakkan di '{Path.Combine(AppContext.BaseDirectory, "Tools")}\\' atau set APKSIGNER_JAR.",
                 $"/apksigner {action}");
             return;
         }
@@ -1335,7 +1296,7 @@ public sealed class CommandDispatcher
             return;
         }
 
-        var jarArgs = new List<string> { "-jar", jarPath };
+        var jarArgs = new List<string>(args.Count + 5) { "-jar", jarPath };
         string? autoOut = null;
 
         if (action == "raw")
@@ -1345,7 +1306,7 @@ public sealed class CommandDispatcher
                 err("Expected argumen untuk '/apksigner raw <args...>'", "/apksigner raw ");
                 return;
             }
-            jarArgs.AddRange(args.Skip(1));
+            AppendArgs(jarArgs, args, 1);
         }
         else if (action is "sign" or "verify")
         {
@@ -1355,26 +1316,21 @@ public sealed class CommandDispatcher
                 return;
             }
 
-            var rest = args.Skip(1).ToList();
-            var hasApksFlag = rest.Any(r => r.Equals("-a", StringComparison.OrdinalIgnoreCase)
-                                         || r.Equals("--apks", StringComparison.OrdinalIgnoreCase));
-            var hasOutOrOverwrite = rest.Any(r => r.Equals("-o", StringComparison.OrdinalIgnoreCase)
-                                               || r.Equals("--out", StringComparison.OrdinalIgnoreCase)
-                                               || r.Equals("--overwrite", StringComparison.OrdinalIgnoreCase));
-            var hasResignFlag = rest.Any(r => r.Equals("--allowResign", StringComparison.OrdinalIgnoreCase));
-            var hasVerifyFlag = rest.Any(r => r.Equals("-y", StringComparison.OrdinalIgnoreCase)
-                                           || r.Equals("--onlyVerify", StringComparison.OrdinalIgnoreCase));
+            var hasApksFlag = HasAnyFlag(args, 1, "-a", "--apks");
+            var hasOutOrOverwrite = HasAnyFlag(args, 1, "-o", "--out", "--overwrite");
+            var hasResignFlag = HasAnyFlag(args, 1, "--allowResign");
+            var hasVerifyFlag = HasAnyFlag(args, 1, "-y", "--onlyVerify");
 
-            if (!hasApksFlag && !rest[0].StartsWith('-'))
+            if (!hasApksFlag && !args[1].StartsWith('-'))
             {
-                var inputPath = ResolveWithWorkspace(rest[0], outDir, inDir);
+                var inputPath = ResolveWithWorkspace(args[1], outDir, inDir);
                 jarArgs.Add("-a");
                 jarArgs.Add(inputPath);
-                jarArgs.AddRange(rest.Skip(1));
+                AppendArgs(jarArgs, args, 2);
             }
             else
             {
-                jarArgs.AddRange(rest);
+                AppendArgs(jarArgs, args, 1);
             }
 
             if (action == "verify")
@@ -1398,20 +1354,272 @@ public sealed class CommandDispatcher
             return;
         }
 
-        emit(ChatLine.Of(
-            new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-            new ChatSegment($"Menjalankan {Path.GetFileName(jarPath)}...", ChatColor.Gray)));
-        if (!string.IsNullOrEmpty(autoOut))
-        {
-            emit(ChatLine.Of(
-                new ChatSegment("[APKSigner] ", ChatColor.Cyan),
-                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
-        }
+        EmitToolBanner(emit, "[APKSigner] ", ChatColor.Cyan, jarPath, autoOut);
         await _adb.RunExecutableAsync(
             javaExe,
             jarArgs,
             "[APKSigner] Gagal menjalankan java.exe untuk uber-apk-signer.jar.",
             emit,
             ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleFastbootAsync(
+        List<string> args,
+        string? targetSerial,
+        Action<ChatLine> emit,
+        Action<string, ChatColor> log,
+        Action<string, string?> err,
+        CancellationToken ct)
+    {
+        if (args.Count == 0)
+        {
+            err("Expected subcommand Fastboot (devices, reboot, getvar, flash, boot, erase, format, oem, flashing, set_active, raw, path)", "/fastboot ");
+            return;
+        }
+
+        var action = args[0].ToLowerInvariant();
+        var fbExe = _adb.ResolveFastbootExecutable();
+        var adbInstallDir = AdbRunner.GetAdbWorkspaceDirs().InstallDir;
+
+        if (action == "path")
+        {
+            emit(ChatLine.Of(
+                new ChatSegment("[Fastboot] ", ChatColor.Cyan),
+                new ChatSegment($"Executable   : {fbExe ?? "Tidak ditemukan (letakkan di Tools\\platform-tools\\ atau PATH)"}", fbExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+            emit(ChatLine.Of(
+                new ChatSegment("[Fastboot] ", ChatColor.Cyan),
+                new ChatSegment($"Install Dir  : {adbInstallDir}", ChatColor.Gray)));
+            return;
+        }
+
+        if (fbExe is null)
+        {
+            err("fastboot.exe tidak ditemukan. Pastikan platform-tools lengkap atau fastboot ada di PATH.", $"/fastboot {action}");
+            return;
+        }
+
+        var fbArgs = new List<string>(args.Count + 1);
+        var effectiveSerial = targetSerial;
+
+        switch (action)
+        {
+            case "devices":
+            case "list":
+                fbArgs.Add("devices");
+                fbArgs.Add("-l");
+                effectiveSerial = null;
+                break;
+
+            case "reboot":
+                fbArgs.Add("reboot");
+                if (args.Count > 1) fbArgs.Add(args[1]);
+                break;
+
+            case "getvar":
+                fbArgs.Add("getvar");
+                fbArgs.Add(args.Count > 1 ? args[1] : "all");
+                break;
+
+            case "flash":
+                if (args.Count < 3)
+                {
+                    err("Expected partisi dan file image untuk '/fastboot flash <partisi> <file_img>'", "/fastboot flash ");
+                    return;
+                }
+                fbArgs.Add("flash");
+                fbArgs.Add(args[1]);
+                fbArgs.Add(ResolveWithWorkspace(args[2], adbInstallDir));
+                AppendArgs(fbArgs, args, 3);
+                break;
+
+            case "boot":
+                if (args.Count < 2)
+                {
+                    err("Expected file image untuk '/fastboot boot <file_img>'", "/fastboot boot ");
+                    return;
+                }
+                fbArgs.Add("boot");
+                fbArgs.Add(ResolveWithWorkspace(args[1], adbInstallDir));
+                AppendArgs(fbArgs, args, 2);
+                break;
+
+            case "erase":
+                if (args.Count < 2)
+                {
+                    err("Expected nama partisi untuk '/fastboot erase <partisi>'", "/fastboot erase ");
+                    return;
+                }
+                fbArgs.Add("erase");
+                fbArgs.Add(args[1]);
+                break;
+
+            case "format":
+                if (args.Count < 2)
+                {
+                    err("Expected nama partisi untuk '/fastboot format <partisi>'", "/fastboot format ");
+                    return;
+                }
+                fbArgs.Add("format");
+                fbArgs.Add(args[1]);
+                break;
+
+            case "oem":
+                if (args.Count < 2)
+                {
+                    err("Expected perintah OEM untuk '/fastboot oem <cmd...>'", "/fastboot oem ");
+                    return;
+                }
+                fbArgs.Add("oem");
+                AppendArgs(fbArgs, args, 1);
+                break;
+
+            case "flashing":
+                if (args.Count < 2)
+                {
+                    err("Expected perintah flashing untuk '/fastboot flashing <unlock|lock|...>'", "/fastboot flashing ");
+                    return;
+                }
+                fbArgs.Add("flashing");
+                AppendArgs(fbArgs, args, 1);
+                break;
+
+            case "set_active":
+                if (args.Count < 2)
+                {
+                    err("Expected slot (a|b) untuk '/fastboot set_active <slot>'", "/fastboot set_active ");
+                    return;
+                }
+                fbArgs.Add("set_active");
+                fbArgs.Add(args[1]);
+                break;
+
+            case "raw":
+                if (args.Count < 2)
+                {
+                    err("Expected argumen untuk '/fastboot raw <args...>'", "/fastboot raw ");
+                    return;
+                }
+                AppendArgs(fbArgs, args, 1);
+                break;
+
+            default:
+                err($"Unknown subcommand '{action}'. Pilih: devices, reboot, getvar, flash, boot, erase, format, oem, flashing, set_active, raw, path", $"/fastboot {action}");
+                return;
+        }
+
+        log($"Menjalankan fastboot {string.Join(" ", fbArgs)}...", ChatColor.Cyan);
+        await _adb.RunFastbootAsync(fbArgs, effectiveSerial, emit, ct).ConfigureAwait(false);
+    }
+
+    private void HandleTools(Action<ChatLine> emit)
+    {
+        var sourceLabel = _adb.AdbSourceLabel;
+        var fbExe = _adb.ResolveFastbootExecutable();
+        var edPath = AdbRunner.ResolveJarTool("APKEDITOR_JAR", "APKEditor.jar", "APKEditor*.jar", "apkeditor*.jar");
+        var (_, atPath) = AdbRunner.ResolveApktool();
+        var sgPath = AdbRunner.ResolveJarTool("APKSIGNER_JAR", "uber-apk-signer.jar", "uber-apk-signer*.jar", "apksigner*.jar");
+
+        emit(ChatLine.Of(
+            new ChatSegment("[ADB] ", ChatColor.Green),
+            new ChatSegment($"Platform Tools (adb): {sourceLabel}", ChatColor.DarkCyan)));
+        emit(ChatLine.Of(
+            new ChatSegment("[Fastboot] ", ChatColor.Cyan),
+            new ChatSegment(fbExe is not null ? $"Platform Tools (fastboot): {fbExe}" : "Belum ditemukan (/fastboot path)", fbExe is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+        emit(ChatLine.Of(
+            new ChatSegment("[APKEditor] ", ChatColor.Yellow),
+            new ChatSegment(edPath ?? "Belum ditemukan (/apkeditor path)", edPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+        emit(ChatLine.Of(
+            new ChatSegment("[Apktool] ", ChatColor.Magenta),
+            new ChatSegment(atPath ?? "Belum ditemukan (/apktool path)", atPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+        emit(ChatLine.Of(
+            new ChatSegment("[APKSigner] ", ChatColor.Cyan),
+            new ChatSegment(sgPath ?? "Belum ditemukan (/apksigner path)", sgPath is not null ? ChatColor.DarkCyan : ChatColor.Gray)));
+    }
+
+    private static void EmitError(Action<ChatLine> emit, string msg, string? preview = null)
+    {
+        foreach (var l in HelpCatalog.RenderError(msg, preview)) emit(l);
+    }
+
+    private static void EmitApkToolPathInfo(
+        Action<ChatLine> emit,
+        string tag,
+        ChatColor tagColor,
+        string toolLabel,
+        string? toolValue,
+        string? javaExe,
+        string inDir,
+        string? decDir,
+        string outDir)
+    {
+        emit(ChatLine.Of(
+            new ChatSegment(tag, tagColor),
+            new ChatSegment($"{toolLabel.PadRight(12)} : {toolValue ?? "Tidak ditemukan"}", toolValue is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+        emit(ChatLine.Of(
+            new ChatSegment(tag, tagColor),
+            new ChatSegment($"Java         : {javaExe ?? "Tidak ditemukan di PATH / JAVA_HOME"}", javaExe is not null ? ChatColor.Cyan : ChatColor.Yellow)));
+        emit(ChatLine.Of(
+            new ChatSegment(tag, tagColor),
+            new ChatSegment($"Input APK    : {inDir}", ChatColor.Gray)));
+        if (decDir is not null)
+        {
+            emit(ChatLine.Of(
+                new ChatSegment(tag, tagColor),
+                new ChatSegment($"Decompiled   : {decDir}", ChatColor.Gray)));
+        }
+        emit(ChatLine.Of(
+            new ChatSegment(tag, tagColor),
+            new ChatSegment($"Output APK   : {outDir}", ChatColor.Gray)));
+    }
+
+    private static void EmitToolBanner(Action<ChatLine> emit, string tag, ChatColor tagColor, string toolPath, string? autoOut)
+    {
+        emit(ChatLine.Of(
+            new ChatSegment(tag, tagColor),
+            new ChatSegment($"Menjalankan {Path.GetFileName(toolPath)}...", ChatColor.Gray)));
+        if (!string.IsNullOrEmpty(autoOut))
+        {
+            emit(ChatLine.Of(
+                new ChatSegment(tag, tagColor),
+                new ChatSegment($"Output -> {autoOut}", ChatColor.DarkCyan)));
+        }
+    }
+
+    private static string GetAutoOutputBaseName(string path, bool isDirectoryInput)
+    {
+        var clean = path.TrimEnd('\\', '/');
+        var name = isDirectoryInput ? Path.GetFileName(clean) : Path.GetFileNameWithoutExtension(clean);
+        return string.IsNullOrWhiteSpace(name) ? "output" : name;
+    }
+
+    private static List<string> SliceArgs(List<string> source, int startIndex) =>
+        startIndex >= source.Count ? new List<string>() : source.GetRange(startIndex, source.Count - startIndex);
+
+    private static void AppendArgs(List<string> destination, List<string> source, int startIndex)
+    {
+        for (var i = startIndex; i < source.Count; i++)
+        {
+            destination.Add(source[i]);
+        }
+    }
+
+    private static string JoinArgs(List<string> source, int startIndex)
+    {
+        if (startIndex >= source.Count) return string.Empty;
+        if (startIndex == source.Count - 1) return source[startIndex];
+        return string.Join(" ", source.Skip(startIndex));
+    }
+
+    private static bool HasAnyFlag(List<string> args, int startIndex, params string[] flags)
+    {
+        for (var i = startIndex; i < args.Count; i++)
+        {
+            var token = args[i];
+            foreach (var flag in flags)
+            {
+                if (token.Equals(flag, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        return false;
     }
 }

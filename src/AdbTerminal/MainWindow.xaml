@@ -2,24 +2,25 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
-        Title="ADB-Terminal — Minecraft Java Edition"
+        Title="ADB-Terminal — Minecraft Java Chat"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="940" Height="560" MinWidth="600" MinHeight="380"
+        Width="960" Height="560" MinWidth="560" MinHeight="340"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        SizeChanged="Window_SizeChanged">
 
     <Window.Resources>
         <sys:Double x:Key="LogFontSize">15</sys:Double>
-        <sys:Double x:Key="InputFontSize">15.5</sys:Double>
+        <sys:Double x:Key="InputFontSize">15</sys:Double>
         <sys:Double x:Key="SuggestFontSize">14.5</sys:Double>
-        <sys:Double x:Key="UiFontSize">13</sys:Double>
-        <sys:Double x:Key="UiSmallFontSize">11.5</sys:Double>
+        <sys:Double x:Key="UiFontSize">12.5</sys:Double>
+        <sys:Double x:Key="UiSmallFontSize">11</sys:Double>
 
         <!-- Authentic Minecraft Java Edition Stone GUI Button (widgets.png style) -->
         <Style x:Key="McJavaButton" TargetType="Button">
             <Setter Property="Background" Value="#6E6E6E"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#E0E0E0"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
             <Setter Property="FontSize" Value="{StaticResource UiFontSize}"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -54,7 +55,7 @@
                                 <Setter TargetName="Outer" Property="Background" Value="#2A2A2A"/>
                                 <Setter TargetName="Highlight" Property="BorderBrush" Value="#1E1E1E"/>
                                 <Setter TargetName="Shadow" Property="BorderBrush" Value="#1E1E1E"/>
-                                <Setter Property="Foreground" Value="#707070"/>
+                                <Setter Property="Foreground" Value="#606060"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -62,97 +63,28 @@
             </Setter>
         </Style>
 
-        <!-- Minecraft Java Edition Redstone Danger Button (STOP) -->
-        <Style x:Key="McJavaRedButton" TargetType="Button">
-            <Setter Property="Background" Value="#9E2828"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
-            <Setter Property="FontSize" Value="{StaticResource UiSmallFontSize}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Outer" BorderBrush="#000000" BorderThickness="1.5" Background="{TemplateBinding Background}">
-                            <Border x:Name="Highlight" BorderBrush="#E06060" BorderThickness="1.5,1.5,0,0">
-                                <Border x:Name="Shadow" BorderBrush="#521212" BorderThickness="0,0,1.5,2">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      Margin="{TemplateBinding Padding}"
-                                                      Effect="{StaticResource McJavaTextShadow}"/>
-                                </Border>
-                            </Border>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Outer" Property="Background" Value="#C43535"/>
-                                <Setter TargetName="Highlight" Property="BorderBrush" Value="#FF8A8A"/>
-                                <Setter Property="Foreground" Value="#FFFF55"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Outer" Property="Background" Value="#7A1C1C"/>
-                                <Setter TargetName="Highlight" Property="BorderBrush" Value="#521212"/>
-                                <Setter TargetName="Shadow" Property="BorderBrush" Value="#E06060"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Dark Java HUD Status Pill (DEV badge, Jump to Bottom) -->
-        <Style x:Key="McJavaHudPill" TargetType="Button">
-            <Setter Property="Background" Value="#1B1D24"/>
-            <Setter Property="Foreground" Value="#EAEAEA"/>
-            <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
-            <Setter Property="FontSize" Value="{StaticResource UiSmallFontSize}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Outer" Background="{TemplateBinding Background}" BorderBrush="#000000" BorderThickness="1.5">
-                            <Border x:Name="Inner" BorderBrush="#3E424F" BorderThickness="1,1,0,0" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  Effect="{StaticResource McJavaTextShadow}"/>
-                            </Border>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Outer" Property="Background" Value="#2C303D"/>
-                                <Setter TargetName="Inner" Property="BorderBrush" Value="#7E88BF"/>
-                                <Setter Property="Foreground" Value="#FFFF55"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Outer" Property="Background" Value="#14161B"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Slim Dark Top-Bar Icon Button (_, [], X) -->
-        <Style x:Key="McJavaWindowCtrlButton" TargetType="Button">
+        <!-- Minimal Borderless Minecraft Java HUD Button (F3 / Scoreboard style) -->
+        <Style x:Key="McJavaHudStripButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#CCCCCC"/>
+            <Setter Property="Foreground" Value="#E0E0E0"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
-            <Setter Property="FontSize" Value="{StaticResource UiFontSize}"/>
+            <Setter Property="FontSize" Value="{StaticResource UiSmallFontSize}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Effect="{StaticResource McJavaTextShadow}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2A2E3A"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#555C70"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#30FFFFFF"/>
                                 <Setter Property="Foreground" Value="#FFFF55"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1B1E26"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#50000000"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -160,22 +92,21 @@
             </Setter>
         </Style>
 
-        <!-- Close Window Button (Redstone hover) -->
-        <Style x:Key="McJavaCloseCtrlButton" TargetType="Button" BasedOn="{StaticResource McJavaWindowCtrlButton}">
+        <!-- Redstone Stop HUD Button -->
+        <Style x:Key="McJavaRedHudButton" TargetType="Button" BasedOn="{StaticResource McJavaHudStripButton}">
+            <Setter Property="Background" Value="#AA8B1E1E"/>
+            <Setter Property="Foreground" Value="#FF5555"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Effect="{StaticResource McJavaTextShadow}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#A82828"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF6B6B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#D0B82828"/>
                                 <Setter Property="Foreground" Value="#FFFF55"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#7A1C1C"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -184,434 +115,362 @@
         </Style>
     </Window.Resources>
 
-    <!-- Outer Minecraft Java Edition Chat HUD Window -->
-    <Border BorderBrush="#000000" BorderThickness="1.5" CornerRadius="0">
-        <Grid>
-            <!-- Adjustable Translucent Black Backdrop (Chat Opacity) -->
-            <Border x:Name="BackdropLayer" Background="#050608" Opacity="0.84" IsHitTestVisible="False"/>
-            <!-- Crisp Inner Pixel Rim -->
-            <Border BorderBrush="#26FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
+    <!-- Frameless Transparent Minecraft Java In-Game Chat Screen Overlay -->
+    <Grid x:Name="RootGrid" Background="#01000000" MouseLeftButtonDown="RootGrid_MouseLeftButtonDown">
+        <Grid x:Name="RootLayout">
+            <Grid.LayoutTransform>
+                <ScaleTransform x:Name="UiScaleTransform" ScaleX="1" ScaleY="1"/>
+            </Grid.LayoutTransform>
 
-            <Grid x:Name="RootLayout">
-                <Grid.LayoutTransform>
-                    <ScaleTransform x:Name="UiScaleTransform" ScaleX="1" ScaleY="1"/>
-                </Grid.LayoutTransform>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="34"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto" MinHeight="46"/>
-                </Grid.RowDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-                <!-- Top Dark Translucent Minecraft Java HUD Header -->
-                <Border x:Name="HeaderBar" Grid.Row="0" Background="#88000000" BorderBrush="#2E323C" BorderThickness="0,0,0,1"
-                        MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
-                    <Grid Margin="10,0,6,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+            <!-- Top-Right Compact Minecraft Java HUD / Scoreboard Micro-Strip (Draggable) -->
+            <Border x:Name="HudCornerBar" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,4,4,0" Background="#7A000000" Panel.ZIndex="20"
+                    MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/app.png" Width="13" Height="13"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           VerticalAlignment="Center" Margin="6,0,5,0"/>
+                    <TextBlock Text="ADB-Terminal" Foreground="#FFFFFF"
+                               FontFamily="{StaticResource McFont}" FontSize="11"
+                               Effect="{StaticResource McJavaTextShadow}"
+                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="|" Foreground="#555555" FontFamily="{StaticResource McFont}" FontSize="11"
+                               VerticalAlignment="Center" Margin="0,0,4,0"/>
 
-                        <!-- Left: Pixel Icon + Title + Edition Tag -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Image Source="pack://application:,,,/Assets/app.png" Width="18" Height="18"
-                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
-                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="ADB-Terminal" Foreground="#FFFFFF"
-                                       FontFamily="{StaticResource McFont}" FontSize="13.5"
-                                       Effect="{StaticResource McJavaTextShadow}"
-                                       VerticalAlignment="Center"/>
-                            <Border Background="#1D2028" BorderBrush="#383D4A" BorderThickness="1"
-                                    Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="JAVA EDITION" Foreground="#55FFFF"
-                                           FontFamily="{StaticResource McFont}" FontSize="9.5"
-                                           Effect="{StaticResource McJavaTextShadow}"/>
-                            </Border>
-                        </StackPanel>
-
-                        <!-- Right: STOP, Device Pill & Window Controls -->
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="StopBtn" Content="STOP" Style="{StaticResource McJavaRedButton}"
-                                    Click="StopBtn_Click" Visibility="Collapsed"
-                                    Padding="8,2" Margin="0,0,6,0"
-                                    ToolTip="Hentikan proses ADB yang sedang berjalan (Ctrl+C / /stop)"/>
-                            <Button x:Name="DevicePillBtn" Style="{StaticResource McJavaHudPill}"
-                                    Click="DevicePillBtn_Click" Padding="8,2.5" Margin="0,0,6,0"
-                                    ToolTip="Klik untuk melihat daftar perangkat (/dev list)">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Rectangle x:Name="DeviceStatusDot" Width="7" Height="7" Fill="#AAAAAA" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="DevicePillText" Text="DEV: 0" Foreground="#EAEAEA" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="MinBtn" Style="{StaticResource McJavaWindowCtrlButton}"
-                                    Click="MinBtn_Click" Width="28" Height="24" Padding="0" Margin="0,0,2,0" ToolTip="Minimize">
-                                <Path Data="M0,5 H10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="2" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                            </Button>
-                            <Button x:Name="MaxBtn" Style="{StaticResource McJavaWindowCtrlButton}"
-                                    Click="MaxBtn_Click" Width="28" Height="24" Padding="0" Margin="0,0,2,0" ToolTip="Maximize Window">
-                                <Grid Width="11" Height="11">
-                                    <Rectangle x:Name="MaxIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                               StrokeThickness="1.6" Fill="Transparent"/>
-                                    <Grid x:Name="RestoreIcon" Visibility="Collapsed">
-                                        <Path Data="M3,0 H11 V8 H8 M0,3 H8 V11 H0 Z"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.4" Fill="Transparent"/>
-                                    </Grid>
-                                </Grid>
-                            </Button>
-                            <Button x:Name="CloseBtn" Style="{StaticResource McJavaCloseCtrlButton}"
-                                    Click="CloseBtn_Click" Width="28" Height="24" Padding="0" ToolTip="Tutup ADB-Terminal (Esc)">
-                                <Path Data="M1,1 L9,9 M9,1 L1,9"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.8" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <!-- Scrollable Minecraft Java Chat Feed (Bottom-up) -->
-                <Grid Grid.Row="1">
-                    <ScrollViewer x:Name="ChatScroll"
-                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                  ScrollChanged="ChatScroll_ScrollChanged">
-                        <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
-                                     VerticalAlignment="Bottom"
-                                     Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                                     FontFamily="{StaticResource McFont}" FontSize="{DynamicResource LogFontSize}" Padding="12,8"
-                                     VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
-                                     PreviewMouseWheel="ChatLog_PreviewMouseWheel">
-                            <RichTextBox.ContextMenu>
-                                <ContextMenu Style="{StaticResource McContextMenu}">
-                                    <MenuItem Header="Copy" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.Copy"/>
-                                    <MenuItem Header="Select All" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.SelectAll"/>
-                                    <MenuItem Header="Copy All Log" Style="{StaticResource McMenuItem}" Click="CopyLogMenuBtn_Click"/>
-                                    <MenuItem Header="Clear Chat" Style="{StaticResource McMenuItem}" Click="ClearMenuBtn_Click"/>
-                                </ContextMenu>
-                            </RichTextBox.ContextMenu>
-                        </RichTextBox>
-                    </ScrollViewer>
-
-                    <!-- Floating Jump-to-Bottom Pill when scrolled up -->
-                    <Button x:Name="JumpBottomBtn" Style="{StaticResource McJavaHudPill}"
-                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                            Margin="0,0,16,10" Padding="10,4" Visibility="Collapsed"
-                            Click="JumpBottomBtn_Click" ToolTip="Kembali ke log terbaru">
+                    <!-- Live Connected Device Count -->
+                    <Button x:Name="DevicePillBtn" Style="{StaticResource McJavaHudStripButton}"
+                            Click="DevicePillBtn_Click" Padding="5,3"
+                            ToolTip="Klik untuk melihat daftar perangkat (/dev list)">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="M1,2 L5,6 L9,2" Stroke="#FFFF55" StrokeThickness="1.8"
-                                  VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="Ke Bawah" Foreground="#EAEAEA" FontSize="11.5" VerticalAlignment="Center"/>
+                            <Rectangle x:Name="DeviceStatusDot" Width="6" Height="6" Fill="#AAAAAA" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DevicePillText" Text="DEV: 0" Foreground="#AAAAAA" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                </Grid>
 
-                <!-- Minecraft Java Brigadier Command Overlay (Syntax Header + Black Suggestion Box) -->
-                <StackPanel Grid.Row="2">
-                    <!-- Brigadier Command Usage / Error Tooltip -->
-                    <Border x:Name="BrigadierHintBox" Visibility="Collapsed" Background="#F4020204"
-                            BorderBrush="#333742" BorderThickness="0,1,0,0" Padding="10,3.5">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="BrigadierCmdText" Foreground="#55FFFF" FontFamily="{StaticResource McFont}"
-                                       FontSize="12.5" Effect="{StaticResource McJavaTextShadow}"/>
-                            <TextBlock x:Name="BrigadierArgsText" Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
-                                       FontSize="12.5" Effect="{StaticResource McJavaTextShadow}"/>
-                        </StackPanel>
-                    </Border>
+                    <!-- Active Process STOP Trigger -->
+                    <Button x:Name="StopBtn" Content="STOP" Style="{StaticResource McJavaRedHudButton}"
+                            Click="StopBtn_Click" Visibility="Collapsed"
+                            Padding="6,3" Margin="2,0,0,0"
+                            ToolTip="Hentikan proses berjalan (Ctrl+C / /stop)"/>
 
-                    <!-- Brigadier Autocomplete List (Yellow highlight on selected item, pure Java style) -->
-                    <Border x:Name="SuggestBox" Visibility="Collapsed" Background="#F2020204"
-                            BorderBrush="#333742" BorderThickness="0,1,0,0" Padding="4,3,4,3">
-                        <StackPanel>
-                            <ListBox x:Name="SuggestList" MaxHeight="250" Background="Transparent" BorderThickness="0"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     MouseLeftButtonUp="SuggestList_MouseLeftButtonUp">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem">
-                                        <Setter Property="Padding" Value="0"/>
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="BorderThickness" Value="0"/>
-                                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="RowBd" Background="{TemplateBinding Background}" Padding="6,2.5">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="3"/>
-                                                                <ColumnDefinition Width="*"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <Border x:Name="AccentBar" Grid.Column="0" Background="Transparent" Margin="0,1,6,1"/>
-                                                            <ContentPresenter Grid.Column="1" Margin="6,0,0,0"/>
-                                                        </Grid>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="RowBd" Property="Background" Value="#18FFFFFF"/>
-                                                        </Trigger>
-                                                        <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="RowBd" Property="Background" Value="#24FFFF55"/>
-                                                            <Setter TargetName="AccentBar" Property="Background" Value="#FFFF55"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Label, Mode=OneWay}"
-                                                       FontFamily="{StaticResource McFont}" FontSize="{DynamicResource SuggestFontSize}"
-                                                       Effect="{StaticResource McJavaTextShadow}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#D8D8D8"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                                <Setter Property="Foreground" Value="#FFFF55"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock Grid.Column="1" Text=" - " Foreground="#777777"
-                                                       FontFamily="{StaticResource McFont}" FontSize="{DynamicResource SuggestFontSize}"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding Tip, Mode=OneWay}"
-                                                       FontFamily="{StaticResource McFont}" FontSize="{DynamicResource SuggestFontSize}" FontStyle="Italic"
-                                                       TextTrimming="CharacterEllipsis" Effect="{StaticResource McJavaTextShadow}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#888888"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                                <Setter Property="Foreground" Value="#EAEAEA"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <Grid Margin="8,2,8,1">
-                                <TextBlock x:Name="MoreHint" Text="..." Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
-                                           FontSize="{DynamicResource SuggestFontSize}" HorizontalAlignment="Left" Visibility="Collapsed"/>
-                                <TextBlock Text="Tab cycle  ·  ↑↓ pilih  ·  Enter jalankan" Foreground="#687080"
-                                           FontFamily="{StaticResource McFont}" FontSize="10.5" HorizontalAlignment="Right"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
+                    <!-- Chat Settings... Trigger -->
+                    <Button x:Name="GearBtn" Style="{StaticResource McJavaHudStripButton}"
+                            Click="GearBtn_Click" Padding="6,3"
+                            ToolTip="Chat Settings... (Ctrl+,)">
+                        <TextBlock Text="⚙" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="11.5"/>
+                    </Button>
 
-                <!-- Bottom Minecraft Java Edition Dark Chat Input Bar -->
-                <Border Grid.Row="3" Background="#B8000000" BorderBrush="#323640" BorderThickness="0,1,0,0">
-                    <Grid Margin="6,5,6,5">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Button 1: Slash Command Quick Trigger (/) -->
-                        <Button x:Name="SlashBtn" Grid.Column="0" Content="/" Style="{StaticResource McJavaButton}"
-                                Width="36" MinHeight="34" VerticalAlignment="Stretch" Margin="0,0,5,0" FontSize="15"
-                                Click="SlashBtn_Click" ToolTip="Mulai perintah (/)"/>
-
-                        <!-- Button 2: Options / Chat Settings -->
-                        <Button x:Name="GearBtn" Grid.Column="1" Style="{StaticResource McJavaButton}"
-                                Width="36" MinHeight="34" VerticalAlignment="Stretch" Margin="0,0,6,0" Click="GearBtn_Click"
-                                ToolTip="Chat Settings... (UI Scale, Font Size, Opacity, PIN)">
-                            <Grid Width="18" Height="18">
-                                <Path Data="M8,0 H12 V3 L14.1,3.9 L16.2,1.8 L19,4.6 L16.9,6.7 L17.8,8.8 H20.8 V12.8 H17.8 L16.9,14.9 L19,17 L16.2,19.8 L14.1,17.7 L12,18.6 V21.6 H8 V18.6 L5.9,17.7 L3.8,19.8 L1,17 L3.1,14.9 L2.2,12.8 H-0.8 V8.8 H2.2 L3.1,6.7 L1,4.6 L3.8,1.8 L5.9,3.9 L8,3 Z"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      Stretch="Uniform"/>
-                                <Ellipse Width="5.5" Height="5.5" Fill="#4A4A4A"/>
-                            </Grid>
-                        </Button>
-
-                        <!-- Center: Authentic Minecraft Java Black EditBox -->
-                        <Border Grid.Column="2" Background="#E8000000" MinHeight="34" Margin="0,0,6,0">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="#484C57"/>
-                                    <Setter Property="BorderThickness" Value="1.5"/>
-                                    <Style.Triggers>
-                                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                            <Setter Property="BorderBrush" Value="#B8B8B8"/>
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Grid VerticalAlignment="Center" Margin="8,3,6,3">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="PlaceholderText" Text="Ketik / untuk perintah atau adb..."
-                                               Foreground="#686868" FontFamily="{StaticResource McFont}"
-                                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
-                                               Margin="2,0,0,0" IsHitTestVisible="False"/>
-                                    <TextBlock x:Name="GhostText" Foreground="#6E6E6E" FontFamily="{StaticResource McFont}"
-                                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
-                                               Margin="2,0,0,0" IsHitTestVisible="False"/>
-                                    <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
-                                             CaretBrush="#FFFFFF" FontFamily="{StaticResource McFont}" FontSize="{DynamicResource InputFontSize}"
-                                             VerticalAlignment="Center" TextChanged="ChatInput_TextChanged"
-                                             PreviewKeyDown="ChatInput_PreviewKeyDown"/>
-                                </Grid>
-                                <Button x:Name="ClearInputBtn" Grid.Column="1" Visibility="Collapsed"
-                                        Click="ClearInputBtn_Click" Cursor="Hand" Focusable="False"
-                                        Background="Transparent" BorderThickness="0"
-                                        Padding="6,4" VerticalAlignment="Center" ToolTip="Bersihkan input (Esc)">
-                                    <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="#888888" StrokeThickness="1.6"
-                                          StrokeStartLineCap="Square" StrokeEndLineCap="Square"/>
-                                </Button>
-                            </Grid>
-                        </Border>
-
-                        <!-- Right: Minecraft Java Stone "Send" Button -->
-                        <Button x:Name="SendBtn" Grid.Column="3" Style="{StaticResource McJavaButton}"
-                                Padding="14,0" MinHeight="34" VerticalAlignment="Stretch" Click="SendBtn_Click" ToolTip="Kirim / Eksekusi (Enter)">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Send" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <Path Data="M0,4 H9 M5.5,1 L9.5,4 L5.5,7"
+                    <!-- Window Controls (_, □, ×) -->
+                    <Button x:Name="MinBtn" Style="{StaticResource McJavaHudStripButton}"
+                            Click="MinBtn_Click" Width="22" Height="22" Padding="0" ToolTip="Minimize">
+                        <TextBlock Text="_" Margin="0,-3,0,0"/>
+                    </Button>
+                    <Button x:Name="MaxBtn" Style="{StaticResource McJavaHudStripButton}"
+                            Click="MaxBtn_Click" Width="22" Height="22" Padding="0" ToolTip="Maximize Window">
+                        <Grid Width="9" Height="9">
+                            <Rectangle x:Name="MaxIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       StrokeThickness="1.4" Fill="Transparent"/>
+                            <Grid x:Name="RestoreIcon" Visibility="Collapsed">
+                                <Path Data="M2.5,0 H9 V6.5 H6.5 M0,2.5 H6.5 V9 H0 Z"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.8" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                    </Grid>
+                                      StrokeThickness="1.3" Fill="Transparent"/>
+                            </Grid>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="CloseBtn" Style="{StaticResource McJavaHudStripButton}"
+                            Click="CloseBtn_Click" Width="22" Height="22" Padding="0" ToolTip="Tutup Chat (Esc)">
+                        <TextBlock Text="×" FontSize="13" Margin="0,-1,0,0"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Bottom-Left Authentic Minecraft Java Chat Feed (ChatComponent.java) -->
+            <Grid x:Name="ChatContainer" Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                  Margin="4,30,4,12" MaxWidth="820">
+                <!-- Adjustable Black Chat Background Rectangle (Chat Opacity) -->
+                <Border x:Name="BackdropLayer" Background="#000000" Opacity="0.72" IsHitTestVisible="False"/>
+
+                <ScrollViewer x:Name="ChatScroll"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              ScrollChanged="ChatScroll_ScrollChanged">
+                    <RichTextBox x:Name="ChatLog" IsReadOnly="True" IsDocumentEnabled="True"
+                                 VerticalAlignment="Bottom"
+                                 Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
+                                 FontFamily="{StaticResource McFont}" FontSize="{DynamicResource LogFontSize}"
+                                 Padding="6,3,8,3"
+                                 TextOptions.TextFormattingMode="Display"
+                                 TextOptions.TextRenderingMode="Aliased"
+                                 Effect="{StaticResource McJavaTextShadow}"
+                                 VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                 PreviewMouseWheel="ChatLog_PreviewMouseWheel">
+                        <RichTextBox.ContextMenu>
+                            <ContextMenu Style="{StaticResource McContextMenu}">
+                                <MenuItem Header="Copy" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.Copy"/>
+                                <MenuItem Header="Select All" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.SelectAll"/>
+                                <MenuItem Header="Copy All Log" Style="{StaticResource McMenuItem}" Click="CopyLogMenuBtn_Click"/>
+                                <MenuItem Header="Clear Chat" Style="{StaticResource McMenuItem}" Click="ClearMenuBtn_Click"/>
+                                <Separator Background="#3B0099"/>
+                                <MenuItem Header="Chat Settings..." Style="{StaticResource McMenuItem}" Click="ContextSettingsMenuBtn_Click"/>
+                            </ContextMenu>
+                        </RichTextBox.ContextMenu>
+                    </RichTextBox>
+                </ScrollViewer>
+
+                <!-- Compact Minecraft Java Scroll-to-Bottom Indicator -->
+                <Button x:Name="JumpBottomBtn" Style="{StaticResource McJavaHudStripButton}"
+                        Background="#CC000000" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,8,4" Padding="6,2" Visibility="Collapsed"
+                        Click="JumpBottomBtn_Click" ToolTip="Kembali ke pesan terbaru">
+                    <TextBlock Text="▼ Terbaru" Foreground="#FFFF55" FontSize="11"/>
+                </Button>
+            </Grid>
+
+            <!-- Authentic Minecraft Java Brigadier Command Suggestions Overlay (Token X-Aligned) -->
+            <StackPanel x:Name="BrigadierOverlay" Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Margin="4,0,4,0" Panel.ZIndex="15">
+                <!-- Brigadier Syntax / Error Header Box -->
+                <Border x:Name="BrigadierHintBox" Visibility="Collapsed" Background="#EB000000"
+                        Padding="6,2.5" HorizontalAlignment="Left" MaxWidth="900">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="BrigadierCmdText" Foreground="#55FFFF" FontFamily="{StaticResource McFont}"
+                                   FontSize="13" TextOptions.TextFormattingMode="Display"
+                                   Effect="{StaticResource McJavaTextShadow}"/>
+                        <TextBlock x:Name="BrigadierArgsText" Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
+                                   FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="680"
+                                   TextOptions.TextFormattingMode="Display"
+                                   Effect="{StaticResource McJavaTextShadow}"/>
+                    </StackPanel>
                 </Border>
 
-                <!-- Minecraft Java Edition "Chat Settings..." Screen Popup -->
-                <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=GearBtn}" Placement="Top"
-                       VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True">
-                    <Border Margin="0,0,8,8" Background="#F40B0C10" BorderBrush="#000000" BorderThickness="2">
-                        <Border.Effect>
-                            <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="4" Opacity="0.75"/>
-                        </Border.Effect>
-                        <Border BorderBrush="#484D5C" BorderThickness="1.5" Padding="10,8">
-                            <StackPanel Width="292">
-                                <TextBlock Text="Chat Settings..." Foreground="#FFFFFF" FontFamily="{StaticResource McFont}"
-                                           FontSize="14" HorizontalAlignment="Center" Margin="0,0,0,8"
-                                           Effect="{StaticResource McJavaTextShadow}"/>
+                <!-- Brigadier Candidate List (Pure Black Box, Gray Items, Yellow Selection) -->
+                <Border x:Name="SuggestBox" Visibility="Collapsed" Background="#EB000000"
+                        Padding="4,2" HorizontalAlignment="Left" MinWidth="130" MaxWidth="760">
+                    <StackPanel>
+                        <TextBlock x:Name="MoreTopHint" Text="..." Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
+                                   FontSize="{DynamicResource SuggestFontSize}" Margin="4,-2,0,0"
+                                   Effect="{StaticResource McJavaTextShadow}" Visibility="Collapsed"/>
+                        <ListBox x:Name="SuggestList" MaxHeight="210" Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                 SelectionChanged="SuggestList_SelectionChanged"
+                                 MouseLeftButtonUp="SuggestList_MouseLeftButtonUp">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="RowBd" Background="{TemplateBinding Background}" Padding="4,1">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="RowBd" Property="Background" Value="#14FFFFFF"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Label, Mode=OneWay}"
+                                               FontFamily="{StaticResource McFont}"
+                                               FontSize="{DynamicResource SuggestFontSize}"
+                                               TextOptions.TextFormattingMode="Display"
+                                               Effect="{StaticResource McJavaTextShadow}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#AAAAAA"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Foreground" Value="#FFFF55"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Foreground" Value="#FFFF55"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="MoreHint" Text="..." Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
+                                   FontSize="{DynamicResource SuggestFontSize}" Margin="4,-2,0,0"
+                                   Effect="{StaticResource McJavaTextShadow}" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
 
-                                <!-- Quick Display Presets -->
-                                <TextBlock Text="Preset Ukuran" Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
-                                           FontSize="11" Margin="2,0,2,3" Effect="{StaticResource McJavaTextShadow}"/>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="PresetSmallBtn" Grid.Column="0" Content="Kecil" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="12" Margin="0,0,3,0" Click="PresetSmallBtn_Click"
-                                            ToolTip="Preset Kecil (UI 90% • Font 13 pt)"/>
-                                    <Button x:Name="PresetNormalBtn" Grid.Column="1" Content="Normal" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="12" Margin="1.5,0,1.5,0" Click="PresetNormalBtn_Click"
-                                            ToolTip="Preset Normal / Default (UI 100% • Font 15 pt)"/>
-                                    <Button x:Name="PresetLargeBtn" Grid.Column="2" Content="Besar" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="12" Margin="3,0,0,0" Click="PresetLargeBtn_Click"
-                                            ToolTip="Preset Besar (UI 110% • Font 18 pt)"/>
-                                </Grid>
+            <!-- Bottom Full-Width Borderless Black Minecraft Java Chat EditBox -->
+            <Border x:Name="InputBarContainer" Grid.Row="1" Background="#A6000000"
+                    Margin="4,0,4,4" Height="26" Padding="6,0">
+                <Grid VerticalAlignment="Center">
+                    <!-- Placeholder when input is empty -->
+                    <TextBlock x:Name="PlaceholderText" Text="Ketik / untuk perintah..."
+                               Foreground="#555555" FontFamily="{StaticResource McFont}"
+                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
+                               TextOptions.TextFormattingMode="Display"
+                               Effect="{StaticResource McJavaDimShadow}"
+                               IsHitTestVisible="False"/>
 
-                                <!-- UI Scale Slider Bar -->
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="32"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="32"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="UiScaleDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="UiScaleDownBtn_Click" ToolTip="Perkecil ukuran UI (Ctrl+Shift+-)"/>
-                                    <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
-                                        <Grid>
-                                            <ProgressBar x:Name="UiScaleBar" Minimum="0.7" Maximum="1.5" Value="1.0"
-                                                         Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
-                                            <TextBlock x:Name="UiScaleValueText" Text="UI Scale: 100%" Foreground="#FFFFFF"
-                                                       FontFamily="{StaticResource McFont}" FontSize="12"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Effect="{StaticResource McJavaTextShadow}"/>
-                                        </Grid>
-                                    </Border>
-                                    <Button x:Name="UiScaleUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="UiScaleUpBtn_Click" ToolTip="Perbesar ukuran UI (Ctrl+Shift++)"/>
-                                </Grid>
+                    <!-- Inline Brigadier Ghost Suggestion (Dark Gray #707070) -->
+                    <TextBlock x:Name="GhostText" Foreground="#707070" FontFamily="{StaticResource McFont}"
+                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
+                               TextOptions.TextFormattingMode="Display"
+                               Effect="{StaticResource McJavaDimShadow}"
+                               IsHitTestVisible="False"/>
 
-                                <!-- Font Size Slider Bar -->
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="32"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="32"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="FontSizeDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="FontSizeDownBtn_Click" ToolTip="Perkecil ukuran font (Ctrl+-)"/>
-                                    <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
-                                        <Grid>
-                                            <ProgressBar x:Name="FontSizeBar" Minimum="10" Maximum="26" Value="15"
-                                                         Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
-                                            <TextBlock x:Name="FontSizeValueText" Text="Font Size: 15 pt" Foreground="#FFFFFF"
-                                                       FontFamily="{StaticResource McFont}" FontSize="12"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Effect="{StaticResource McJavaTextShadow}"/>
-                                        </Grid>
-                                    </Border>
-                                    <Button x:Name="FontSizeUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="FontSizeUpBtn_Click" ToolTip="Perbesar ukuran font (Ctrl++)"/>
-                                </Grid>
+                    <!-- Pure Minecraft Java Input TextBox -->
+                    <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0"
+                             Foreground="#E0E0E0" CaretBrush="#FFFFFF" SelectionBrush="#5555FF"
+                             FontFamily="{StaticResource McFont}" FontSize="{DynamicResource InputFontSize}"
+                             Padding="0" Margin="-2,0,0,0" VerticalAlignment="Center"
+                             TextOptions.TextFormattingMode="Display"
+                             Effect="{StaticResource McJavaTextShadow}"
+                             TextChanged="ChatInput_TextChanged"
+                             SelectionChanged="ChatInput_SelectionChanged"
+                             PreviewKeyDown="ChatInput_PreviewKeyDown">
+                        <TextBox.ContextMenu>
+                            <ContextMenu Style="{StaticResource McContextMenu}">
+                                <MenuItem Header="Cut" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.Cut"/>
+                                <MenuItem Header="Copy" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.Copy"/>
+                                <MenuItem Header="Paste" Style="{StaticResource McMenuItem}" Command="ApplicationCommands.Paste"/>
+                                <Separator Background="#3B0099"/>
+                                <MenuItem Header="Chat Settings..." Style="{StaticResource McMenuItem}" Click="ContextSettingsMenuBtn_Click"/>
+                            </ContextMenu>
+                        </TextBox.ContextMenu>
+                    </TextBox>
+                </Grid>
+            </Border>
 
-                                <!-- Chat Opacity Slider Bar (Classic Minecraft Java Chat Option) -->
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="32"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="32"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="OpacityDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="OpacityDownBtn_Click" ToolTip="Kurangi opasitas latar chat"/>
-                                    <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
-                                        <Grid>
-                                            <ProgressBar x:Name="ChatOpacityBar" Minimum="0.35" Maximum="1.0" Value="0.84"
-                                                         Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
-                                            <TextBlock x:Name="ChatOpacityValueText" Text="Chat Opacity: 84%" Foreground="#FFFFFF"
-                                                       FontFamily="{StaticResource McFont}" FontSize="12"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Effect="{StaticResource McJavaTextShadow}"/>
-                                        </Grid>
-                                    </Border>
-                                    <Button x:Name="OpacityUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
-                                            Height="28" FontSize="14" Click="OpacityUpBtn_Click" ToolTip="Tambah opasitas latar chat"/>
-                                </Grid>
+            <!-- Minecraft Java Edition "Chat Settings..." Screen Popup -->
+            <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=HudCornerBar}" Placement="Bottom"
+                   HorizontalOffset="-160" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+                <Border Margin="4" Background="#F20B0C10" BorderBrush="#000000" BorderThickness="2">
+                    <Border BorderBrush="#484D5C" BorderThickness="1.5" Padding="10,8">
+                        <StackPanel Width="292">
+                            <TextBlock Text="Chat Settings..." Foreground="#FFFFFF" FontFamily="{StaticResource McFont}"
+                                       FontSize="14" HorizontalAlignment="Center" Margin="0,0,0,8"
+                                       Effect="{StaticResource McJavaTextShadow}"/>
 
-                                <Border Height="1" Background="#343846" Margin="0,0,0,8"/>
+                            <!-- Quick Display Presets -->
+                            <TextBlock Text="Preset Ukuran" Foreground="#AAAAAA" FontFamily="{StaticResource McFont}"
+                                       FontSize="11" Margin="2,0,2,3" Effect="{StaticResource McJavaTextShadow}"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="PresetSmallBtn" Grid.Column="0" Content="Kecil" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="12" Margin="0,0,3,0" Click="PresetSmallBtn_Click"
+                                        ToolTip="Preset Kecil (UI 90% • Font 13 pt)"/>
+                                <Button x:Name="PresetNormalBtn" Grid.Column="1" Content="Normal" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="12" Margin="1.5,0,1.5,0" Click="PresetNormalBtn_Click"
+                                        ToolTip="Preset Normal / Default (UI 100% • Font 15 pt)"/>
+                                <Button x:Name="PresetLargeBtn" Grid.Column="2" Content="Besar" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="12" Margin="3,0,0,0" Click="PresetLargeBtn_Click"
+                                        ToolTip="Preset Besar (UI 110% • Font 18 pt)"/>
+                            </Grid>
 
-                                <Button x:Name="PinMenuBtn" Content="Always On Top: ON" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
-                                <Button x:Name="DevListMenuBtn" Content="Devices (/dev list)" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12" Margin="0,0,0,4" Click="DevListMenuBtn_Click"/>
-                                <Button x:Name="DevPathMenuBtn" Content="ADB Path (/dev path)" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12" Margin="0,0,0,4" Click="DevPathMenuBtn_Click"/>
-                                <Button x:Name="CopyLogMenuBtn" Content="Copy All Log" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12" Margin="0,0,0,4" Click="CopyLogMenuBtn_Click"/>
-                                <Button x:Name="ClearMenuBtn" Content="Clear Chat (/clear-chat)" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12" Margin="0,0,0,8" Click="ClearMenuBtn_Click"/>
-                                <Button x:Name="DoneSettingsBtn" Content="Done" Style="{StaticResource McJavaButton}"
-                                        Height="28" FontSize="12.5" Click="DoneSettingsBtn_Click"/>
-                            </StackPanel>
-                        </Border>
+                            <!-- Chat Scale Slider Bar -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="30"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="UiScaleDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="UiScaleDownBtn_Click" ToolTip="Perkecil Chat Scale (Ctrl+Shift+-)"/>
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
+                                    <Grid>
+                                        <ProgressBar x:Name="UiScaleBar" Minimum="0.7" Maximum="1.5" Value="1.0"
+                                                     Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
+                                        <TextBlock x:Name="UiScaleValueText" Text="Chat Scale: 100%" Foreground="#FFFFFF"
+                                                   FontFamily="{StaticResource McFont}" FontSize="12"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Effect="{StaticResource McJavaTextShadow}"/>
+                                    </Grid>
+                                </Border>
+                                <Button x:Name="UiScaleUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="UiScaleUpBtn_Click" ToolTip="Perbesar Chat Scale (Ctrl+Shift++)"/>
+                            </Grid>
+
+                            <!-- Font Size Slider Bar -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="30"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="FontSizeDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="FontSizeDownBtn_Click" ToolTip="Perkecil ukuran font (Ctrl+-)"/>
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
+                                    <Grid>
+                                        <ProgressBar x:Name="FontSizeBar" Minimum="10" Maximum="26" Value="15"
+                                                     Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
+                                        <TextBlock x:Name="FontSizeValueText" Text="Font Size: 15 pt" Foreground="#FFFFFF"
+                                                   FontFamily="{StaticResource McFont}" FontSize="12"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Effect="{StaticResource McJavaTextShadow}"/>
+                                    </Grid>
+                                </Border>
+                                <Button x:Name="FontSizeUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="FontSizeUpBtn_Click" ToolTip="Perbesar ukuran font (Ctrl++)"/>
+                            </Grid>
+
+                            <!-- Chat Opacity Slider Bar (Classic Minecraft Java Chat Option) -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="30"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="OpacityDownBtn" Grid.Column="0" Content="-" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="OpacityDownBtn_Click" ToolTip="Kurangi Chat Opacity"/>
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#000000" BorderThickness="1.5" Margin="4,0,4,0">
+                                    <Grid>
+                                        <ProgressBar x:Name="ChatOpacityBar" Minimum="0.35" Maximum="1.0" Value="0.84"
+                                                     Background="Transparent" BorderThickness="0" Foreground="#3D4663"/>
+                                        <TextBlock x:Name="ChatOpacityValueText" Text="Chat Opacity: 84%" Foreground="#FFFFFF"
+                                                   FontFamily="{StaticResource McFont}" FontSize="12"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Effect="{StaticResource McJavaTextShadow}"/>
+                                    </Grid>
+                                </Border>
+                                <Button x:Name="OpacityUpBtn" Grid.Column="2" Content="+" Style="{StaticResource McJavaButton}"
+                                        Height="26" FontSize="14" Click="OpacityUpBtn_Click" ToolTip="Tambah Chat Opacity"/>
+                            </Grid>
+
+                            <Border Height="1" Background="#343846" Margin="0,0,0,8"/>
+
+                            <Button x:Name="PinMenuBtn" Content="Always On Top: ON" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
+                            <Button x:Name="DevListMenuBtn" Content="Devices (/dev list)" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12" Margin="0,0,0,4" Click="DevListMenuBtn_Click"/>
+                            <Button x:Name="DevPathMenuBtn" Content="ADB Path (/dev path)" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12" Margin="0,0,0,4" Click="DevPathMenuBtn_Click"/>
+                            <Button x:Name="CopyLogMenuBtn" Content="Copy All Log" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12" Margin="0,0,0,4" Click="CopyLogMenuBtn_Click"/>
+                            <Button x:Name="ClearMenuBtn" Content="Clear Chat (/clear-chat)" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12" Margin="0,0,0,8" Click="ClearMenuBtn_Click"/>
+                            <Button x:Name="DoneSettingsBtn" Content="Done" Style="{StaticResource McJavaButton}"
+                                    Height="26" FontSize="12.5" Click="DoneSettingsBtn_Click"/>
+                        </StackPanel>
                     </Border>
-                </Popup>
-            </Grid>
+                </Border>
+            </Popup>
         </Grid>
-    </Border>
+    </Grid>
 </Window>

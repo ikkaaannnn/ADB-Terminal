@@ -5,14 +5,15 @@
     <Application.Resources>
         <FontFamily x:Key="McFont">pack://application:,,,/Assets/#Monocraft, Consolas</FontFamily>
 
-        <!-- Authentic Minecraft Java Pixel Drop Shadow -->
-        <DropShadowEffect x:Key="McJavaTextShadow" Color="#181818" BlurRadius="0" ShadowDepth="1.5" Direction="315" Opacity="0.95"/>
+        <!-- Authentic Minecraft Java Edition 1px Bottom-Right Pixel Shadow (#3F3F3F) -->
+        <DropShadowEffect x:Key="McJavaTextShadow" Color="#3F3F3F" BlurRadius="0" ShadowDepth="1.5" Direction="315" Opacity="1"/>
+        <DropShadowEffect x:Key="McJavaDimShadow" Color="#1F1F1F" BlurRadius="0" ShadowDepth="1.5" Direction="315" Opacity="1"/>
 
-        <!-- Minecraft Java Edition Thin Chat ScrollBar -->
+        <!-- Minecraft Java Edition Thin Chat ScrollBar (Left/Right Edge Strip) -->
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="6"/>
-            <Setter Property="MinWidth" Value="6"/>
-            <Setter Property="Background" Value="#38000000"/>
+            <Setter Property="Width" Value="4"/>
+            <Setter Property="MinWidth" Value="4"/>
+            <Setter Property="Background" Value="#55000000"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
@@ -25,10 +26,10 @@
                                     <Thumb>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="ThumbBd" Background="#7AFFFFFF" BorderBrush="#40000000" BorderThickness="0.5" Margin="0.5,1"/>
+                                                <Border x:Name="ThumbBd" Background="#CCCCCC" Margin="0"/>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#B8FFFFFF"/>
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#FFFFFF"/>
                                                     </Trigger>
                                                     <Trigger Property="IsDragging" Value="True">
                                                         <Setter TargetName="ThumbBd" Property="Background" Value="#FFFF55"/>
@@ -48,22 +49,28 @@
             </Setter>
         </Style>
 
-        <!-- Minecraft Java Edition Purple-Bordered Tooltip -->
+        <!-- Minecraft Java Edition Purple-Bordered Tooltip (#100010 + #5000FF gradient frame) -->
         <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#F2100010"/>
+            <Setter Property="Background" Value="#F0100010"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="#5000FF"/>
             <Setter Property="BorderThickness" Value="1.5"/>
-            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="Padding" Value="6,3.5"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="HasDropShadow" Value="False"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
-                        <Border Background="#F2100010" BorderBrush="#000000" BorderThickness="1.5">
-                            <Border BorderBrush="#3B0099" BorderThickness="1.5" Padding="{TemplateBinding Padding}">
-                                <ContentPresenter/>
+                        <Border Background="#F0100010" BorderBrush="#100010" BorderThickness="1.5">
+                            <Border BorderThickness="1.5" Padding="{TemplateBinding Padding}">
+                                <Border.BorderBrush>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#5000FF" Offset="0"/>
+                                        <GradientStop Color="#28007F" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.BorderBrush>
+                                <ContentPresenter Effect="{StaticResource McJavaTextShadow}"/>
                             </Border>
                         </Border>
                     </ControlTemplate>
@@ -71,10 +78,10 @@
             </Setter>
         </Style>
 
-        <!-- Dark Minecraft Java ContextMenu & MenuItem -->
+        <!-- Minecraft Java Edition Right-Click ContextMenu -->
         <Style x:Key="McContextMenu" TargetType="ContextMenu">
-            <Setter Property="Background" Value="#F208080C"/>
-            <Setter Property="BorderBrush" Value="#3E3E48"/>
+            <Setter Property="Background" Value="#F0100010"/>
+            <Setter Property="BorderBrush" Value="#5000FF"/>
             <Setter Property="BorderThickness" Value="1.5"/>
             <Setter Property="Padding" Value="2"/>
             <Setter Property="FontFamily" Value="{StaticResource McFont}"/>
@@ -82,8 +89,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="#000000" BorderThickness="1.5">
-                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="#100010" BorderThickness="1.5">
+                            <Border BorderBrush="#3B0099" BorderThickness="1.5" Padding="{TemplateBinding Padding}">
                                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                             </Border>
                         </Border>
@@ -93,15 +100,15 @@
         </Style>
 
         <Style x:Key="McMenuItem" TargetType="MenuItem">
-            <Setter Property="Foreground" Value="#EAEAEA"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Padding" Value="8,4"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Border x:Name="ItemBd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" Effect="{StaticResource McJavaTextShadow}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
@@ -109,7 +116,7 @@
                                 <Setter Property="Foreground" Value="#FFFF55"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="#666666"/>
+                                <Setter Property="Foreground" Value="#555555"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
