@@ -19,14 +19,14 @@ public partial class MainWindow : Window
     private const uint MonitorDefaultToNearest = 0x00000002;
     private const int MaxVisibleSuggestions = 10;
 
-    // Authentic Minecraft Java Edition 16-color chat palette
+    // COUI / ColorOS 17 Vibrant Terminal Color Palette
     private static readonly IReadOnlyDictionary<ChatColor, SolidColorBrush> BrushesByColor =
         CreateFrozenBrushes();
 
-    private static readonly SolidColorBrush JavaBtnDefaultBg = MakeFrozenBrush("#6E6E6E");
-    private static readonly SolidColorBrush JavaBtnDefaultFg = MakeFrozenBrush("#E0E0E0");
-    private static readonly SolidColorBrush JavaBtnActiveBg = MakeFrozenBrush("#3A6E3A");
-    private static readonly SolidColorBrush JavaBtnActiveFg = MakeFrozenBrush("#55FF55");
+    private static readonly SolidColorBrush JavaBtnDefaultBg = MakeFrozenBrush("#2A2C38");
+    private static readonly SolidColorBrush JavaBtnDefaultFg = MakeFrozenBrush("#F0F0F5");
+    private static readonly SolidColorBrush JavaBtnActiveBg = MakeFrozenBrush("#05C168");
+    private static readonly SolidColorBrush JavaBtnActiveFg = MakeFrozenBrush("#FFFFFF");
 
     private readonly AdbRunner _adb = new();
     private readonly CommandDispatcher _dispatcher;
@@ -44,7 +44,7 @@ public partial class MainWindow : Window
     private bool _isMaximized;
     private Rect _restoreBounds;
 
-    // Minecraft Brigadier Tab-cycling state
+    // Brigadier Tab-cycling state
     private bool _isProgrammaticEdit;
     private bool _isCycling;
     private List<SuggestionItem> _cycleItems = new();
@@ -68,13 +68,13 @@ public partial class MainWindow : Window
 
         ChatLog.Document.Blocks.Clear();
         AppendLine(ChatLine.Of(
-            new ChatSegment("[Help] ", ChatColor.Cyan),
-            new ChatSegment("Minecraft Java Chat siap! Ketik ", ChatColor.Gray),
-            new ChatSegment("/", ChatColor.Yellow),
+            new ChatSegment("[ADB] ", ChatColor.Cyan),
+            new ChatSegment("ADB-Terminal (COUI Edition) siap! Ketik ", ChatColor.Gray),
+            new ChatSegment("/", ChatColor.Green),
             new ChatSegment(" untuk perintah, ", ChatColor.Gray),
             new ChatSegment("Tab", ChatColor.Cyan),
             new ChatSegment(" autocomplete, ", ChatColor.Gray),
-            new ChatSegment("/help", ChatColor.Yellow),
+            new ChatSegment("/help", ChatColor.Green),
             new ChatSegment(" untuk panduan.", ChatColor.Gray)));
 
         Loaded += async (_, _) =>
@@ -101,16 +101,16 @@ public partial class MainWindow : Window
     {
         return new Dictionary<ChatColor, SolidColorBrush>
         {
-            [ChatColor.Green] = MakeFrozenBrush("#55FF55"),
-            [ChatColor.DarkGreen] = MakeFrozenBrush("#00AA00"),
-            [ChatColor.Yellow] = MakeFrozenBrush("#FFFF55"),
-            [ChatColor.Cyan] = MakeFrozenBrush("#55FFFF"),
-            [ChatColor.DarkCyan] = MakeFrozenBrush("#00AAAA"),
-            [ChatColor.Red] = MakeFrozenBrush("#FF5555"),
-            [ChatColor.DarkRed] = MakeFrozenBrush("#AA0000"),
-            [ChatColor.Magenta] = MakeFrozenBrush("#FF55FF"),
-            [ChatColor.Gray] = MakeFrozenBrush("#AAAAAA"),
-            [ChatColor.DarkGray] = MakeFrozenBrush("#6E6E6E"),
+            [ChatColor.Green] = MakeFrozenBrush("#05C168"),
+            [ChatColor.DarkGreen] = MakeFrozenBrush("#049651"),
+            [ChatColor.Yellow] = MakeFrozenBrush("#FFC107"),
+            [ChatColor.Cyan] = MakeFrozenBrush("#00BCD4"),
+            [ChatColor.DarkCyan] = MakeFrozenBrush("#00838F"),
+            [ChatColor.Red] = MakeFrozenBrush("#FF5252"),
+            [ChatColor.DarkRed] = MakeFrozenBrush("#D32F2F"),
+            [ChatColor.Magenta] = MakeFrozenBrush("#E040FB"),
+            [ChatColor.Gray] = MakeFrozenBrush("#A0A5B5"),
+            [ChatColor.DarkGray] = MakeFrozenBrush("#5C6275"),
             [ChatColor.White] = MakeFrozenBrush("#FFFFFF")
         };
     }

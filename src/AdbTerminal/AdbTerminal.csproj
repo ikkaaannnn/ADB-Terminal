@@ -8,8 +8,8 @@
     <AssemblyName>ADB-Terminal</AssemblyName>
     <RootNamespace>AdbTerminal</RootNamespace>
     <Version>1.0.0</Version>
-    <Product>ADB-Terminal (Minecraft Chatbox Edition)</Product>
-    <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka chatbox ala Minecraft beserta Android Platform Tools bawaan.</Description>
+    <Product>ADB-Terminal (COUI Edition)</Product>
+    <Description>Custom Windows desktop ADB, TWRP &amp; Sideload terminal dengan antarmuka bergaya COUI (ColorOS 17) beserta Android Platform Tools bawaan.</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
