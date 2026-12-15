@@ -3,24 +3,24 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- COUI / ColorOS 17 Modern Sans-Serif Font Family -->
+        <!-- O+ Connect / ColorOS Link to PC Modern Sans-Serif Font Family -->
         <FontFamily x:Key="CouiFont">Segoe UI, Inter, Arial, Microsoft YaHei, sans-serif</FontFamily>
         <FontFamily x:Key="McFont">Segoe UI, Inter, Arial, Microsoft YaHei, sans-serif</FontFamily>
 
-        <!-- COUI Color Brushes -->
+        <!-- O+ Connect Palette Brushes -->
         <SolidColorBrush x:Key="CouiAccentBrush" Color="#05C168"/>
         <SolidColorBrush x:Key="CouiAccentHoverBrush" Color="#04AC5C"/>
-        <SolidColorBrush x:Key="CouiDarkCardBg" Color="#EC191B22"/>
-        <SolidColorBrush x:Key="CouiBorderBrush" Color="#332E313E"/>
+        <SolidColorBrush x:Key="CouiDarkCardBg" Color="#F0181A20"/>
+        <SolidColorBrush x:Key="CouiBorderBrush" Color="#2B2E3C"/>
         <SolidColorBrush x:Key="CouiTextPrimary" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="CouiTextSecondary" Color="#A0A5B5"/>
 
-        <!-- COUI Card DropShadow & Subtle Text Shadows -->
-        <DropShadowEffect x:Key="CouiCardShadow" Color="#000000" BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.4"/>
-        <DropShadowEffect x:Key="McJavaTextShadow" Color="#000000" BlurRadius="2" ShadowDepth="1" Direction="270" Opacity="0.2"/>
-        <DropShadowEffect x:Key="McJavaDimShadow" Color="#000000" BlurRadius="1" ShadowDepth="1" Direction="270" Opacity="0.15"/>
+        <!-- O+ Connect Card Shadows -->
+        <DropShadowEffect x:Key="CouiCardShadow" Color="#000000" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.45"/>
+        <DropShadowEffect x:Key="McJavaTextShadow" Color="#000000" BlurRadius="2" ShadowDepth="1" Direction="270" Opacity="0.15"/>
+        <DropShadowEffect x:Key="McJavaDimShadow" Color="#000000" BlurRadius="1" ShadowDepth="1" Direction="270" Opacity="0.1"/>
 
-        <!-- COUI Smooth Thin ScrollBar -->
+        <!-- O+ Smooth Thin ScrollBar -->
         <Style TargetType="ScrollBar">
             <Setter Property="Width" Value="5"/>
             <Setter Property="MinWidth" Value="5"/>
@@ -60,11 +60,11 @@
             </Setter>
         </Style>
 
-        <!-- COUI Rounded Card ToolTip -->
+        <!-- O+ Connect Card ToolTip -->
         <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#F21A1C24"/>
+            <Setter Property="Background" Value="#F5181A20"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#2E313E"/>
+            <Setter Property="BorderBrush" Value="#2B2E3C"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8,4.5"/>
             <Setter Property="FontFamily" Value="{StaticResource CouiFont}"/>
@@ -73,7 +73,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToolTip">
-                        <Border Background="#F21A1C24" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border Background="#F5181A20" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
@@ -81,10 +81,10 @@
             </Setter>
         </Style>
 
-        <!-- COUI Rounded Card ContextMenu -->
+        <!-- O+ Connect Context Menu -->
         <Style x:Key="CouiContextMenu" TargetType="ContextMenu">
-            <Setter Property="Background" Value="#F51A1C24"/>
-            <Setter Property="BorderBrush" Value="#2E313E"/>
+            <Setter Property="Background" Value="#F8181A20"/>
+            <Setter Property="BorderBrush" Value="#2B2E3C"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="4"/>
             <Setter Property="FontFamily" Value="{StaticResource CouiFont}"/>
@@ -102,7 +102,7 @@
         </Style>
         <Style x:Key="McContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource CouiContextMenu}"/>
 
-        <!-- COUI Context MenuItem -->
+        <!-- O+ Context MenuItem -->
         <Style x:Key="CouiMenuItem" TargetType="MenuItem">
             <Setter Property="Foreground" Value="#E0E0E8"/>
             <Setter Property="Background" Value="Transparent"/>

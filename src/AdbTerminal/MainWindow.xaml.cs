@@ -866,6 +866,36 @@ public partial class MainWindow : Window
         ChatInput.Focus();
     }
 
+    private async void QuickSsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteInputAsync("/screen ss");
+        ChatInput.Focus();
+    }
+
+    private async void QuickRecBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteInputAsync("/screen rec");
+        ChatInput.Focus();
+    }
+
+    private async void QuickDevBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteInputAsync("/dev list");
+        ChatInput.Focus();
+    }
+
+    private async void QuickLogBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteInputAsync("/log");
+        ChatInput.Focus();
+    }
+
+    private async void QuickRebootBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await ExecuteInputAsync("/reboot");
+        ChatInput.Focus();
+    }
+
     private void StopBtn_Click(object sender, RoutedEventArgs e)
     {
         _adb.StopActiveProcess();

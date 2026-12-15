@@ -4,7 +4,7 @@
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="ADB-Terminal — COUI Edition"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="960" Height="560" MinWidth="560" MinHeight="340"
+        Width="960" Height="580" MinWidth="580" MinHeight="360"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" WindowStartupLocation="CenterScreen" ResizeMode="CanResizeWithGrip"
         PreviewKeyDown="Window_PreviewKeyDown"
@@ -17,7 +17,7 @@
         <sys:Double x:Key="UiFontSize">12.5</sys:Double>
         <sys:Double x:Key="UiSmallFontSize">11</sys:Double>
 
-        <!-- COUI / ColorOS 17 Modern Capsule Button -->
+        <!-- O+ Connect Modern Capsule Button -->
         <Style x:Key="CouiButton" TargetType="Button">
             <Setter Property="Background" Value="#2A2C38"/>
             <Setter Property="Foreground" Value="#F0F0F5"/>
@@ -55,7 +55,7 @@
         </Style>
         <Style x:Key="McJavaButton" TargetType="Button" BasedOn="{StaticResource CouiButton}"/>
 
-        <!-- COUI Minimal HUD Strip Button -->
+        <!-- O+ Connect Minimal HUD Strip Button -->
         <Style x:Key="CouiHudStripButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#E0E0E8"/>
@@ -84,6 +84,37 @@
         </Style>
         <Style x:Key="McJavaHudStripButton" TargetType="Button" BasedOn="{StaticResource CouiHudStripButton}"/>
 
+        <!-- O+ Quick Action Pill Button -->
+        <Style x:Key="CouiPillButton" TargetType="Button">
+            <Setter Property="Background" Value="#22181A20"/>
+            <Setter Property="Foreground" Value="#A0A5B5"/>
+            <Setter Property="FontFamily" Value="{StaticResource CouiFont}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="12" Padding="8,3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1A05C168"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#05C168"/>
+                                <Setter Property="Foreground" Value="#05C168"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#05C168"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Red STOP HUD Button -->
         <Style x:Key="CouiRedHudButton" TargetType="Button" BasedOn="{StaticResource CouiHudStripButton}">
             <Setter Property="Background" Value="#33FF5252"/>
@@ -107,7 +138,7 @@
         <Style x:Key="McJavaRedHudButton" TargetType="Button" BasedOn="{StaticResource CouiRedHudButton}"/>
     </Window.Resources>
 
-    <!-- Frameless Dark Acrylic Window Surface -->
+    <!-- O+ Connect Dark Slate Window Surface -->
     <Grid x:Name="RootGrid" Background="#01000000" MouseLeftButtonDown="RootGrid_MouseLeftButtonDown">
         <Grid x:Name="RootLayout">
             <Grid.LayoutTransform>
@@ -115,77 +146,104 @@
             </Grid.LayoutTransform>
 
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Top-Right COUI Floating Header & Control Bar (Draggable) -->
-            <Border x:Name="HudCornerBar" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,8,8,0" Background="#DC1A1C24" BorderBrush="#2E313E" BorderThickness="1"
-                    CornerRadius="18" Padding="4,2" Panel.ZIndex="20"
-                    Effect="{StaticResource CouiCardShadow}"
-                    MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Image Source="pack://application:,,,/Assets/app.png" Width="14" Height="14"
-                           VerticalAlignment="Center" Margin="8,0,6,0"/>
-                    <TextBlock Text="ADB-Terminal" Foreground="#FFFFFF"
-                               FontFamily="{StaticResource CouiFont}" FontSize="11.5" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Text="|" Foreground="#3E4252" FontFamily="{StaticResource CouiFont}" FontSize="11"
-                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <!-- Top O+ Connect Header Bar & Quick Action Toolbar -->
+            <Grid Grid.Row="0" Margin="8,8,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-                    <!-- Connected Device Count Pill -->
-                    <Button x:Name="DevicePillBtn" Style="{StaticResource CouiHudStripButton}"
-                            Click="DevicePillBtn_Click" Padding="6,3" Margin="0,0,2,0"
-                            ToolTip="Klik untuk melihat daftar perangkat (/dev list)">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Rectangle x:Name="DeviceStatusDot" Width="7" Height="7" RadiusX="3.5" RadiusY="3.5" Fill="#05C168" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="DevicePillText" Text="DEV: 0" Foreground="#05C168" FontSize="11" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                <!-- Left O+ Quick Action Pills Ribbon -->
+                <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Background="#E6181A20" BorderBrush="#2B2E3C" BorderThickness="1"
+                        CornerRadius="16" Padding="4,3" Effect="{StaticResource CouiCardShadow}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="QuickSsBtn" Content="📸 Screenshot" Style="{StaticResource CouiPillButton}"
+                                Margin="0,0,3,0" Click="QuickSsBtn_Click" ToolTip="Ambil Screenshot Perangkat (/screen ss)"/>
+                        <Button x:Name="QuickRecBtn" Content="⚡ Record" Style="{StaticResource CouiPillButton}"
+                                Margin="0,0,3,0" Click="QuickRecBtn_Click" ToolTip="Rekam Layar Perangkat (/screen rec)"/>
+                        <Button x:Name="QuickDevBtn" Content="📱 Devices" Style="{StaticResource CouiPillButton}"
+                                Margin="0,0,3,0" Click="QuickDevBtn_Click" ToolTip="Daftar Perangkat Terhubung (/dev list)"/>
+                        <Button x:Name="QuickLogBtn" Content="📋 Logcat" Style="{StaticResource CouiPillButton}"
+                                Margin="0,0,3,0" Click="QuickLogBtn_Click" ToolTip="Lihat Logcat Perangkat (/log)"/>
+                        <Button x:Name="QuickRebootBtn" Content="🔄 Reboot" Style="{StaticResource CouiPillButton}"
+                                Click="QuickRebootBtn_Click" ToolTip="Menu Reboot Perangkat (/reboot)"/>
+                    </StackPanel>
+                </Border>
 
-                    <!-- Active Process STOP Trigger -->
-                    <Button x:Name="StopBtn" Content="STOP" Style="{StaticResource CouiRedHudButton}"
-                            Click="StopBtn_Click" Visibility="Collapsed"
-                            Padding="7,3" Margin="2,0,2,0"
-                            ToolTip="Hentikan proses berjalan (Ctrl+C / /stop)"/>
+                <!-- Right O+ Header Card & Window Controls -->
+                <Border x:Name="HudCornerBar" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Background="#F0181A20" BorderBrush="#2B2E3C" BorderThickness="1"
+                        CornerRadius="18" Padding="6,3" Panel.ZIndex="20"
+                        Effect="{StaticResource CouiCardShadow}"
+                        MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="pack://application:,,,/Assets/app.png" Width="14" Height="14"
+                               VerticalAlignment="Center" Margin="6,0,6,0"/>
+                        <TextBlock Text="ADB-Terminal (COUI)" Foreground="#FFFFFF"
+                                   FontFamily="{StaticResource CouiFont}" FontSize="11.5" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="|" Foreground="#3E4252" FontFamily="{StaticResource CouiFont}" FontSize="11"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
 
-                    <!-- Terminal Settings Trigger -->
-                    <Button x:Name="GearBtn" Style="{StaticResource CouiHudStripButton}"
-                            Click="GearBtn_Click" Padding="6,3" Margin="0,0,2,0"
-                            ToolTip="Pengaturan Terminal (Ctrl+,)">
-                        <TextBlock Text="⚙" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="11.5"/>
-                    </Button>
+                        <!-- Connected Device Status Badge -->
+                        <Button x:Name="DevicePillBtn" Style="{StaticResource CouiHudStripButton}"
+                                Click="DevicePillBtn_Click" Padding="6,3" Margin="0,0,2,0"
+                                ToolTip="Klik untuk melihat daftar perangkat (/dev list)">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Rectangle x:Name="DeviceStatusDot" Width="7" Height="7" RadiusX="3.5" RadiusY="3.5" Fill="#05C168" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="DevicePillText" Text="DEV: 0" Foreground="#05C168" FontSize="11" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
 
-                    <!-- Window Controls (_, □, ×) -->
-                    <Button x:Name="MinBtn" Style="{StaticResource CouiHudStripButton}"
-                            Click="MinBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Minimize">
-                        <TextBlock Text="—" FontSize="10" Margin="0,-1,0,0"/>
-                    </Button>
-                    <Button x:Name="MaxBtn" Style="{StaticResource CouiHudStripButton}"
-                            Click="MaxBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Maximize Window">
-                        <Grid Width="9" Height="9">
-                            <Rectangle x:Name="MaxIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       StrokeThickness="1.4" Fill="Transparent" RadiusX="1.5" RadiusY="1.5"/>
-                            <Grid x:Name="RestoreIcon" Visibility="Collapsed">
-                                <Path Data="M2.5,0 H9 V6.5 H6.5 M0,2.5 H6.5 V9 H0 Z"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.3" Fill="Transparent"/>
+                        <!-- Active Process STOP Trigger -->
+                        <Button x:Name="StopBtn" Content="STOP" Style="{StaticResource CouiRedHudButton}"
+                                Click="StopBtn_Click" Visibility="Collapsed"
+                                Padding="7,3" Margin="2,0,2,0"
+                                ToolTip="Hentikan proses berjalan (Ctrl+C / /stop)"/>
+
+                        <!-- Terminal Settings Trigger -->
+                        <Button x:Name="GearBtn" Style="{StaticResource CouiHudStripButton}"
+                                Click="GearBtn_Click" Padding="6,3" Margin="0,0,2,0"
+                                ToolTip="Pengaturan O+ Connect (Ctrl+,)">
+                            <TextBlock Text="⚙" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="11.5"/>
+                        </Button>
+
+                        <!-- Window Controls (_, □, ×) -->
+                        <Button x:Name="MinBtn" Style="{StaticResource CouiHudStripButton}"
+                                Click="MinBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Minimize">
+                            <TextBlock Text="—" FontSize="10" Margin="0,-1,0,0"/>
+                        </Button>
+                        <Button x:Name="MaxBtn" Style="{StaticResource CouiHudStripButton}"
+                                Click="MaxBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Maximize Window">
+                            <Grid Width="9" Height="9">
+                                <Rectangle x:Name="MaxIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                           StrokeThickness="1.4" Fill="Transparent" RadiusX="1.5" RadiusY="1.5"/>
+                                <Grid x:Name="RestoreIcon" Visibility="Collapsed">
+                                    <Path Data="M2.5,0 H9 V6.5 H6.5 M0,2.5 H6.5 V9 H0 Z"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.3" Fill="Transparent"/>
+                                </Grid>
                             </Grid>
-                        </Grid>
-                    </Button>
-                    <Button x:Name="CloseBtn" Style="{StaticResource CouiHudStripButton}"
-                            Click="CloseBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Tutup Terminal (Esc)">
-                        <TextBlock Text="✕" FontSize="11" Margin="0,0,0,0"/>
-                    </Button>
-                </StackPanel>
-            </Border>
+                        </Button>
+                        <Button x:Name="CloseBtn" Style="{StaticResource CouiHudStripButton}"
+                                Click="CloseBtn_Click" Width="24" Height="24" Padding="0" ToolTip="Tutup O+ Connect (Esc)">
+                            <TextBlock Text="✕" FontSize="11" Margin="0,0,0,0"/>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
 
-            <!-- Bottom-Left COUI Floating Dark Card Log Container -->
-            <Grid x:Name="ChatContainer" Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                  Margin="8,36,8,12" MaxWidth="860">
-                <!-- Translucent Dark Card Surface -->
-                <Border x:Name="BackdropLayer" Background="#D9161820" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="16" IsHitTestVisible="False" Effect="{StaticResource CouiCardShadow}"/>
+            <!-- Main O+ Connect Dark Slate Terminal Container -->
+            <Grid x:Name="ChatContainer" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                  Margin="8,8,8,8">
+                <!-- O+ Slate Card Surface -->
+                <Border x:Name="BackdropLayer" Background="#F0161820" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="16" IsHitTestVisible="False" Effect="{StaticResource CouiCardShadow}"/>
 
                 <ScrollViewer x:Name="ChatScroll"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
@@ -194,7 +252,7 @@
                                  VerticalAlignment="Bottom"
                                  Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
                                  FontFamily="{StaticResource CouiFont}" FontSize="{DynamicResource LogFontSize}"
-                                 Padding="10,8,10,8"
+                                 Padding="12,10,12,10"
                                  TextOptions.TextFormattingMode="Ideal"
                                  TextOptions.TextRenderingMode="ClearType"
                                  VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
@@ -205,7 +263,7 @@
                                 <MenuItem Header="Select All" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.SelectAll"/>
                                 <MenuItem Header="Copy All Log" Style="{StaticResource CouiMenuItem}" Click="CopyLogMenuBtn_Click"/>
                                 <MenuItem Header="Clear Chat" Style="{StaticResource CouiMenuItem}" Click="ClearMenuBtn_Click"/>
-                                <Separator Background="#2E313E" Margin="2,4"/>
+                                <Separator Background="#2B2E3C" Margin="2,4"/>
                                 <MenuItem Header="Settings..." Style="{StaticResource CouiMenuItem}" Click="ContextSettingsMenuBtn_Click"/>
                             </ContextMenu>
                         </RichTextBox.ContextMenu>
@@ -214,7 +272,7 @@
 
                 <!-- Scroll-to-Bottom Indicator -->
                 <Button x:Name="JumpBottomBtn" Style="{StaticResource CouiHudStripButton}"
-                        Background="#F01A1C24" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Background="#F0181A20" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                         Margin="0,0,12,8" Padding="8,3" Visibility="Collapsed"
                         Click="JumpBottomBtn_Click" ToolTip="Kembali ke pesan terbaru">
                     <Border BorderBrush="#05C168" BorderThickness="1" CornerRadius="10" Padding="6,2">
@@ -223,11 +281,11 @@
                 </Button>
             </Grid>
 
-            <!-- COUI Command Suggestions & Autocomplete Card -->
-            <StackPanel x:Name="BrigadierOverlay" Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                        Margin="8,0,8,4" Panel.ZIndex="15">
+            <!-- O+ Command Suggestions & Autocomplete Card -->
+            <StackPanel x:Name="BrigadierOverlay" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Margin="12,0,12,12" Panel.ZIndex="15">
                 <!-- Brigadier Syntax Hint Box -->
-                <Border x:Name="BrigadierHintBox" Visibility="Collapsed" Background="#F21A1C24" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="10"
+                <Border x:Name="BrigadierHintBox" Visibility="Collapsed" Background="#F5181A20" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="10"
                         Padding="8,4" HorizontalAlignment="Left" MaxWidth="900" Effect="{StaticResource CouiCardShadow}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="BrigadierCmdText" Foreground="#00BCD4" FontFamily="{StaticResource CouiFont}"
@@ -239,7 +297,7 @@
                 </Border>
 
                 <!-- Brigadier Candidate Suggestions Card -->
-                <Border x:Name="SuggestBox" Visibility="Collapsed" Background="#F51A1C24" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="12"
+                <Border x:Name="SuggestBox" Visibility="Collapsed" Background="#F8181A20" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="14"
                         Padding="6,4" HorizontalAlignment="Left" MinWidth="150" MaxWidth="760" Effect="{StaticResource CouiCardShadow}">
                     <StackPanel>
                         <TextBlock x:Name="MoreTopHint" Text="..." Foreground="#A0A5B5" FontFamily="{StaticResource CouiFont}"
@@ -301,49 +359,58 @@
                 </Border>
             </StackPanel>
 
-            <!-- Bottom Full-Width COUI Capsule Input Bar -->
-            <Border x:Name="InputBarContainer" Grid.Row="1" Background="#E614151C" BorderBrush="#2E313E" BorderThickness="1.2"
-                    CornerRadius="20" Margin="8,0,8,8" Height="38" Padding="12,0" Effect="{StaticResource CouiCardShadow}">
+            <!-- Bottom Full-Width O+ Connect Capsule Input Bar -->
+            <Border x:Name="InputBarContainer" Grid.Row="2" Background="#F0121318" BorderBrush="#2B2E3C" BorderThickness="1.2"
+                    CornerRadius="22" Margin="8,0,8,8" Height="40" Padding="14,0" Effect="{StaticResource CouiCardShadow}">
                 <Grid VerticalAlignment="Center">
-                    <!-- Placeholder when input is empty -->
-                    <TextBlock x:Name="PlaceholderText" Text="Ketik perintah terminal (mis. adb devices, /help)..."
-                               Foreground="#6E7282" FontFamily="{StaticResource CouiFont}"
-                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
-                               IsHitTestVisible="False"/>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                    <!-- Inline Brigadier Ghost Suggestion -->
-                    <TextBlock x:Name="GhostText" Foreground="#5A5E6E" FontFamily="{StaticResource CouiFont}"
-                               FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
-                               IsHitTestVisible="False"/>
+                    <TextBlock Grid.Column="0" Text="🔍 " Foreground="#05C168" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
 
-                    <!-- COUI Terminal Input TextBox -->
-                    <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0"
-                             Foreground="#F0F0F5" CaretBrush="#05C168" SelectionBrush="#3305C168"
-                             FontFamily="{StaticResource CouiFont}" FontSize="{DynamicResource InputFontSize}"
-                             Padding="0" VerticalAlignment="Center"
-                             TextChanged="ChatInput_TextChanged"
-                             SelectionChanged="ChatInput_SelectionChanged"
-                             PreviewKeyDown="ChatInput_PreviewKeyDown">
-                        <TextBox.ContextMenu>
-                            <ContextMenu Style="{StaticResource CouiContextMenu}">
-                                <MenuItem Header="Cut" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Cut"/>
-                                <MenuItem Header="Copy" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Copy"/>
-                                <MenuItem Header="Paste" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Paste"/>
-                                <Separator Background="#2E313E" Margin="2,4"/>
-                                <MenuItem Header="Settings..." Style="{StaticResource CouiMenuItem}" Click="ContextSettingsMenuBtn_Click"/>
-                            </ContextMenu>
-                        </TextBox.ContextMenu>
-                    </TextBox>
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <!-- Placeholder when input is empty -->
+                        <TextBlock x:Name="PlaceholderText" Text="Ketik perintah terminal (mis. adb devices, /help)..."
+                                   Foreground="#6E7282" FontFamily="{StaticResource CouiFont}"
+                                   FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
+                                   IsHitTestVisible="False"/>
+
+                        <!-- Inline Brigadier Ghost Suggestion -->
+                        <TextBlock x:Name="GhostText" Foreground="#5A5E6E" FontFamily="{StaticResource CouiFont}"
+                                   FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
+                                   IsHitTestVisible="False"/>
+
+                        <!-- O+ Terminal Input TextBox -->
+                        <TextBox x:Name="ChatInput" Background="Transparent" BorderThickness="0"
+                                 Foreground="#F0F0F5" CaretBrush="#05C168" SelectionBrush="#3305C168"
+                                 FontFamily="{StaticResource CouiFont}" FontSize="{DynamicResource InputFontSize}"
+                                 Padding="0" VerticalAlignment="Center"
+                                 TextChanged="ChatInput_TextChanged"
+                                 SelectionChanged="ChatInput_SelectionChanged"
+                                 PreviewKeyDown="ChatInput_PreviewKeyDown">
+                            <TextBox.ContextMenu>
+                                <ContextMenu Style="{StaticResource CouiContextMenu}">
+                                    <MenuItem Header="Cut" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Cut"/>
+                                    <MenuItem Header="Copy" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Copy"/>
+                                    <MenuItem Header="Paste" Style="{StaticResource CouiMenuItem}" Command="ApplicationCommands.Paste"/>
+                                    <Separator Background="#2B2E3C" Margin="2,4"/>
+                                    <MenuItem Header="Settings..." Style="{StaticResource CouiMenuItem}" Click="ContextSettingsMenuBtn_Click"/>
+                                </ContextMenu>
+                            </TextBox.ContextMenu>
+                        </TextBox>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <!-- COUI Pengaturan Terminal Screen Popup -->
+            <!-- O+ Connect Preference Screen Popup -->
             <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=HudCornerBar}" Placement="Bottom"
                    HorizontalOffset="-160" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True">
-                <Border Margin="6" Background="#F5181A22" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="16" Effect="{StaticResource CouiCardShadow}">
-                    <Border Padding="12,10">
+                <Border Margin="6" Background="#F8181A20" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="16" Effect="{StaticResource CouiCardShadow}">
+                    <Border Padding="14,12">
                         <StackPanel Width="300">
-                            <TextBlock Text="Pengaturan Terminal" Foreground="#FFFFFF" FontFamily="{StaticResource CouiFont}"
+                            <TextBlock Text="Pengaturan Terminal COUI" Foreground="#FFFFFF" FontFamily="{StaticResource CouiFont}"
                                        FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
 
                             <!-- Quick Display Presets -->
@@ -375,7 +442,7 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="UiScaleDownBtn" Grid.Column="0" Content="-" Style="{StaticResource CouiButton}"
                                         Height="26" FontSize="13" Click="UiScaleDownBtn_Click" ToolTip="Perkecil Scale (Ctrl+Shift+-)"/>
-                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
                                     <Grid>
                                         <ProgressBar x:Name="UiScaleBar" Minimum="0.7" Maximum="1.5" Value="1.0"
                                                      Background="Transparent" BorderThickness="0" Foreground="#05C168"/>
@@ -397,7 +464,7 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="FontSizeDownBtn" Grid.Column="0" Content="-" Style="{StaticResource CouiButton}"
                                         Height="26" FontSize="13" Click="FontSizeDownBtn_Click" ToolTip="Perkecil Font (Ctrl+-)"/>
-                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
                                     <Grid>
                                         <ProgressBar x:Name="FontSizeBar" Minimum="10" Maximum="26" Value="15"
                                                      Background="Transparent" BorderThickness="0" Foreground="#05C168"/>
@@ -419,7 +486,7 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="OpacityDownBtn" Grid.Column="0" Content="-" Style="{StaticResource CouiButton}"
                                         Height="26" FontSize="13" Click="OpacityDownBtn_Click" ToolTip="Kurangi Transparansi"/>
-                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2E313E" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
+                                <Border Grid.Column="1" Background="#121318" BorderBrush="#2B2E3C" BorderThickness="1" CornerRadius="8" Margin="4,0,4,0">
                                     <Grid>
                                         <ProgressBar x:Name="ChatOpacityBar" Minimum="0.35" Maximum="1.0" Value="0.84"
                                                      Background="Transparent" BorderThickness="0" Foreground="#05C168"/>
@@ -432,7 +499,7 @@
                                         Height="26" FontSize="13" Click="OpacityUpBtn_Click" ToolTip="Tambah Transparansi"/>
                             </Grid>
 
-                            <Border Height="1" Background="#2C2F3C" Margin="0,0,0,8"/>
+                            <Border Height="1" Background="#2B2E3C" Margin="0,0,0,8"/>
 
                             <Button x:Name="PinMenuBtn" Content="Always On Top: ON" Style="{StaticResource CouiButton}"
                                     Height="28" FontSize="11.5" Margin="0,0,0,4" Click="PinMenuBtn_Click"/>
