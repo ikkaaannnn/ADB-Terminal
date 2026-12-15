@@ -1,16 +1,20 @@
-# ADB-Terminal (Minecraft Chatbox Edition)
+# ADB-Terminal (COUI Edition)
 
-Aplikasi desktop Windows (WPF .NET 8) bergaya **chatbox & command Minecraft (Brigadier)** untuk menjalankan perintah **ADB, TWRP, dan ADB Sideload** secara interaktif, sudah **termasuk Android Platform Tools (`adb.exe` & DLL pendukung) bawaan** dengan ukuran build yang ringkas.
+Aplikasi desktop Windows (WPF .NET 8) bergaya **COUI (ColorOS 17)** untuk menjalankan perintah **ADB, TWRP, dan ADB Sideload** secara interaktif dengan permukaan *dark acrylic*, kapsul input, dan indikator status perangkat, sudah **termasuk Android Platform Tools (`adb.exe` & DLL pendukung) bawaan** dengan ukuran build yang ringkas.
 
 ## Fitur Utama
+- **Antarmuka Modern Bergaya COUI (ColorOS 17)**:
+  - Kartu mengambang transparan *dark acrylic* dengan sudut membulat (*rounded corners*).
+  - Baris input kapsul (`CornerRadius="20"`) dengan border fokus hijau khas ColorOS (`#05C168`).
+  - Indikator status perangkat berkapsul hijau, tombol `STOP` untuk proses aktif, `PIN: ON/OFF`, serta dialog pengaturan UI.
+  - Tipografi sans-serif modern (`Segoe UI, Inter`) dan *scrollbar thin pill* yang halus.
 - **Android Platform Tools & JAR Tools Terpisah & Rapi di `Tools/`**:
   - `Tools/platform-tools/` — berisi komponen inti ADB (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `libwinpthread-1.dll`) **di sebelah `ADB-Terminal.exe`** (langsung tersedia di paket ZIP atau diekstrak otomatis saat pertama dijalankan; fallback ke `%LOCALAPPDATA%\ADB-Terminal\Tools\platform-tools` bila folder `.exe` read-only). Cek lokasi aktif lewat `/dev path`.
   - `Tools/APKEditor.jar`, `Tools/apktool.jar`, & `Tools/uber-apk-signer.jar` — disertakan di folder `Tools/` **di sebelah `ADB-Terminal.exe`** (tetap mendukung JAR custom di folder kerja `/cd` atau env `APKEDITOR_JAR`/`APKTOOL_JAR`/`APKSIGNER_JAR`).
-- **Kontrol `Tab` Identik dengan Minecraft (Brigadier)**:
+- **Autocompletion `Tab` Cerdas (Brigadier Engine)**:
   - Mengetik `/` langsung memunculkan daftar saran & *ghost hint* sesuai item yang dipilih.
   - Menekan `Tab` melengkapi saran tanpa spasi akhir jika kandidat lebih dari satu — tekan `Tab` berulang kali untuk **cycle maju**, `Shift+Tab` untuk **cycle mundur**, atau tekan `Spasi` untuk lanjut ke argumen berikutnya.
   - Jika hanya ada 1 saran cocok, `Tab` melengkapinya beserta spasi agar saran argumen berikutnya langsung muncul.
-- **Antarmuka Chatbox HUD ala Minecraft**: jendela semi-transparan, `PIN: ON/OFF`, tombol `STOP` saat proses aktif, dan indikator `DEVICES: N`.
 - **26 Perintah Lengkap**: `/help` (`/adb`), `/execute`, `/say`, `/stop`, `/clear-chat`, `/exit`, `/dev`, `/app`, `/install`, `/list`, `/clear`, `/kill`, `/battery`, `/stats`, `/screen`, `/input`, `/file`, `/cd`, `/gamerule` (`/set`), `/reboot`, `/log`, `/sideload`, `/twrp`, `/apkeditor`, `/apktool`, `/apksigner` (`/sign`).
 - **Struktur Folder Kerja Otomatis di Sebelah `ADB-Terminal.exe`**:
   - **`ADB/`**:
@@ -44,9 +48,9 @@ Setiap push ke branch `main` atau tag `v*` otomatis mem-build aplikasi di GitHub
 | Tombol | Fungsi |
 | :--- | :--- |
 | `/` | Buka popup saran perintah otomatis |
-| `Tab` | Lengkapi saran / *cycle* maju daftar saran (ala Minecraft) |
+| `Tab` | Lengkapi saran / *cycle* maju daftar saran |
 | `Shift+Tab` | *Cycle* mundur daftar saran |
 | `Up` / `Down` | Pilih item di popup saran atau telusuri riwayat (*history*) |
-| `Enter` | Eksekusi perintah atau kirim chat |
+| `Enter` | Eksekusi perintah |
 | `Ctrl+C` | Hentikan proses ADB yang sedang berjalan (mis. `/log`, `/screen rec`) |
 | `Esc` | Bersihkan kolom ketik (atau tutup jendela jika kosong) |
