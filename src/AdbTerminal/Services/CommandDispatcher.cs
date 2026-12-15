@@ -107,11 +107,7 @@ public sealed class CommandDispatcher
                         var adbArgs = string.Join(" ", rawTokens.Skip(1));
                         var tag = string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[{targetSerial}]";
                         emit(ChatLine.Single($"{tag} adb {adbArgs}", ChatColor.Cyan));
-                        if (!string.IsNullOrEmpty(targetSerial))
-                        {
-                            adbArgs = $"-s {targetSerial} {adbArgs}";
-                        }
-                        await _adb.RunAdbAsync(adbArgs, emit, ct).ConfigureAwait(false);
+                        await _adb.RunAdbAsync(rawTokens.Skip(1), targetSerial, emit, ct).ConfigureAwait(false);
                         return;
                     }
                 }
@@ -176,8 +172,7 @@ public sealed class CommandDispatcher
                             // Pass to raw ADB / shell execution
                             var tag = string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[{targetSerial}]";
                             emit(ChatLine.Single($"{tag} adb {trimmed}", ChatColor.Cyan));
-                            var rawAdbArgs = string.IsNullOrEmpty(targetSerial) ? trimmed : $"-s {targetSerial} {trimmed}";
-                            await _adb.RunAdbAsync(rawAdbArgs, emit, ct).ConfigureAwait(false);
+                            await _adb.RunAdbAsync(rawTokens, targetSerial, emit, ct).ConfigureAwait(false);
                             return;
                         }
                     }

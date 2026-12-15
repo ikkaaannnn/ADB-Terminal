@@ -206,10 +206,10 @@ public static class SuggestionEngine
         {
             var subMatch = matches[3];
             var subRaw = buffer[subMatch.Index..];
-            var prependedSlash = subRaw.Length == 0 || subRaw[0] != '/';
-            var subBuffer = prependedSlash ? "/" + subRaw : subRaw;
+            var subPrependedSlash = subRaw.Length == 0 || subRaw[0] != '/';
+            var subBuffer = subPrependedSlash ? "/" + subRaw : subRaw;
             var delegated = GetSuggestions(subBuffer);
-            delegated.TokenStart += subMatch.Index - (prependedSlash ? 1 : 0);
+            delegated.TokenStart += subMatch.Index - (subPrependedSlash ? 1 : 0);
             return delegated;
         }
 
