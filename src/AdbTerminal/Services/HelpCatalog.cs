@@ -12,7 +12,12 @@ public static class HelpCatalog
             ["/adb"] = "/help",
             ["/set"] = "/gamerule",
             ["/sign"] = "/apksigner",
-            ["/fb"] = "/fastboot"
+            ["/fb"] = "/fastboot",
+            ["/merge"] = "/apkeditor",
+            ["/decompile"] = "/apkeditor",
+            ["/recompile"] = "/apkeditor",
+            ["/build"] = "/apkeditor",
+            ["/xapk"] = "/apkeditor"
         };
 
     public static readonly IReadOnlyList<CommandHelpEntry> Entries = new List<CommandHelpEntry>

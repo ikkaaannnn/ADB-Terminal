@@ -120,6 +120,45 @@ public sealed class CommandDispatcher
                     var fbArgs = string.Join(" ", rawTokens.Skip(1));
                     trimmed = $"/fastboot {fbArgs}";
                 }
+                else if (first is "merge" or "xapk")
+                {
+                    var mArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apkeditor m {mArgs}";
+                }
+                else if (first == "decompile")
+                {
+                    var dArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apkeditor d {dArgs}";
+                }
+                else if (first is "recompile" or "build")
+                {
+                    var bArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apkeditor b {bArgs}";
+                }
+                else if (first == "sign")
+                {
+                    var sArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apksigner sign {sArgs}";
+                }
+                else if (first == "apkeditor")
+                {
+                    var edArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apkeditor {edArgs}";
+                }
+                else if (first == "apktool")
+                {
+                    var toolArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apktool {toolArgs}";
+                }
+                else if (first == "apksigner")
+                {
+                    var sigArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/apksigner {sigArgs}";
+                }
+                else if (first == "tools")
+                {
+                    trimmed = "/tools";
+                }
                 else
                 {
                     var testSlash = "/" + trimmed;
