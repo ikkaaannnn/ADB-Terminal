@@ -33,10 +33,9 @@ Aplikasi desktop Windows (WPF .NET 8) bergaya **COUI (ColorOS 17)** untuk menjal
 Setiap push ke branch `main` atau tag `v*` otomatis mem-build aplikasi di GitHub Actions (`windows-latest`):
 1. Buka tab **Actions** pada repository GitHub ini.
 2. Pilih run **Build Windows EXE** terbaru yang berstatus hijau.
-3. Pilih artifact sesuai kebutuhan ukuran:
-   - **`ADB-Terminal-Lite-EXE`** *(paling kecil, ~3–4 MB)* — file tunggal `ADB-Terminal.exe` sudah termasuk ADB bawaan (membutuhkan [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), umumnya sudah ada di Windows yang pernah dipakai developer).
-   - **`ADB-Terminal-Standalone-EXE`** *(terkompresi, *self-contained*)* — langsung jalan di Windows mana pun tanpa perlu install .NET 8 Runtime maupun ADB.
-   - **`ADB-Terminal-Windows`** — berisi `ADB-Terminal-win-x64-lite.zip` dan `ADB-Terminal-win-x64-standalone.zip` beserta `README.md` & `scripts/adb-minecraft-commands.ps1`.
+3. Download artifact versi **Lite**:
+   - **`ADB-Terminal-Lite-EXE`** *(~3 MB)* — file tunggal `ADB-Terminal.exe` dengan ADB & JAR tools terintegrasi.
+   - **`ADB-Terminal-Windows-Lite`** — paket ZIP lengkap (`ADB-Terminal-win-x64-lite.zip`) berisi `ADB-Terminal.exe`, folder `Tools/`, `README.md`, dan skrip pendukung.
 
 > Untuk membuat **GitHub Release** otomatis, buat dan push tag versi:
 > ```bash

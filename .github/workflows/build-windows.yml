@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build ADB-Terminal (Compact Windows x64)
+    name: Build ADB-Terminal (Lite Windows x64)
     runs-on: windows-latest
 
     steps:
@@ -97,60 +97,35 @@ jobs:
             -p:DebugSymbols=false `
             -o dist/win-x64-lite
 
-      - name: Publish Standalone Compressed EXE (Self-Contained win-x64)
-        run: |
-          dotnet publish src/AdbTerminal/AdbTerminal.csproj -c Release -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:DebugType=none `
-            -p:DebugSymbols=false `
-            -o dist/win-x64-standalone
-
-      - name: Package ZIP archives & Report Sizes
+      - name: Package ZIP archive & Report Size
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/packages | Out-Null
-          foreach ($dir in @('win-x64-lite', 'win-x64-standalone')) {
-            Copy-Item README.md "dist/$dir/" -Force
-            Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
-            New-Item -ItemType Directory -Force -Path "dist/$dir/Tools" | Out-Null
-            Copy-Item -Recurse "dist/tools-slim" "dist/$dir/Tools/platform-tools" -Force
-            Copy-Item "dist/tools-jars/*" "dist/$dir/Tools/" -Force
-            Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-$dir.zip" -CompressionLevel Optimal -Force
-          }
+          $dir = 'win-x64-lite'
+          Copy-Item README.md "dist/$dir/" -Force
+          Copy-Item -Recurse scripts "dist/$dir/scripts" -Force
+          New-Item -ItemType Directory -Force -Path "dist/$dir/Tools" | Out-Null
+          Copy-Item -Recurse "dist/tools-slim" "dist/$dir/Tools/platform-tools" -Force
+          Copy-Item "dist/tools-jars/*" "dist/$dir/Tools/" -Force
+          Compress-Archive -Path "dist/$dir/*" -DestinationPath "dist/packages/ADB-Terminal-win-x64-lite.zip" -CompressionLevel Optimal -Force
 
           $liteExeMb = [math]::Round((Get-Item "dist/win-x64-lite/ADB-Terminal.exe").Length / 1MB, 2)
-          $stdExeMb  = [math]::Round((Get-Item "dist/win-x64-standalone/ADB-Terminal.exe").Length / 1MB, 2)
           $liteZipMb = [math]::Round((Get-Item "dist/packages/ADB-Terminal-win-x64-lite.zip").Length / 1MB, 2)
-          $stdZipMb  = [math]::Round((Get-Item "dist/packages/ADB-Terminal-win-x64-standalone.zip").Length / 1MB, 2)
-          Write-Host "Lite EXE       : ${liteExeMb} MB"
-          Write-Host "Lite ZIP       : ${liteZipMb} MB"
-          Write-Host "Standalone EXE : ${stdExeMb} MB"
-          Write-Host "Standalone ZIP : ${stdZipMb} MB"
+          Write-Host "Lite EXE : ${liteExeMb} MB"
+          Write-Host "Lite ZIP : ${liteZipMb} MB"
 
-      - name: Upload Lite EXE Artifact (Smallest, ~3 MB)
+      - name: Upload Lite EXE Artifact (~3 MB)
         uses: actions/upload-artifact@v4
         with:
           name: ADB-Terminal-Lite-EXE
           path: dist/win-x64-lite/ADB-Terminal.exe
           retention-days: 30
 
-      - name: Upload Standalone EXE Artifact
+      - name: Upload Lite ZIP Package Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ADB-Terminal-Standalone-EXE
-          path: dist/win-x64-standalone/ADB-Terminal.exe
-          retention-days: 30
-
-      - name: Upload ZIP Packages Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ADB-Terminal-Windows
-          path: |
-            dist/packages/ADB-Terminal-win-x64-lite.zip
-            dist/packages/ADB-Terminal-win-x64-standalone.zip
+          name: ADB-Terminal-Windows-Lite
+          path: dist/packages/ADB-Terminal-win-x64-lite.zip
           retention-days: 30
 
       - name: Create GitHub Release (on tag push)
@@ -159,7 +134,5 @@ jobs:
         with:
           files: |
             dist/packages/ADB-Terminal-win-x64-lite.zip
-            dist/packages/ADB-Terminal-win-x64-standalone.zip
             dist/win-x64-lite/ADB-Terminal.exe
-            dist/win-x64-standalone/ADB-Terminal.exe
           generate_release_notes: true
