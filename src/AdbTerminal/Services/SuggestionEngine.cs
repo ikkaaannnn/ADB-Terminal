@@ -156,18 +156,21 @@ public static class SuggestionEngine
 
     public static SuggestionResult GetSuggestions(string buffer)
     {
-        if (string.IsNullOrEmpty(buffer) || buffer[0] != '/')
+        if (string.IsNullOrEmpty(buffer))
         {
             return new SuggestionResult
             {
-                TokenStart = buffer?.Length ?? 0,
+                TokenStart = 0,
                 TokenLength = 0
             };
         }
 
-        var matches = TokenRegex.Matches(buffer);
+        var prependedSlash = !buffer.StartsWith('/');
+        var effBuffer = prependedSlash ? "/" + buffer : buffer;
+
+        var matches = TokenRegex.Matches(effBuffer);
         var tokenCount = matches.Count;
-        var hasTrailingSpace = char.IsWhiteSpace(buffer[^1]);
+        var hasTrailingSpace = char.IsWhiteSpace(effBuffer[^1]);
 
         int activeIdx;
         int tokenStart;
@@ -177,7 +180,7 @@ public static class SuggestionEngine
         if (hasTrailingSpace)
         {
             activeIdx = tokenCount;
-            tokenStart = buffer.Length;
+            tokenStart = effBuffer.Length;
             tokenLen = 0;
             prefix = string.Empty;
         }
@@ -188,6 +191,11 @@ public static class SuggestionEngine
             tokenStart = last.Index;
             tokenLen = last.Length;
             prefix = last.Value;
+        }
+
+        if (prependedSlash)
+        {
+            tokenStart = Math.Max(0, tokenStart - 1);
         }
 
         // Delegasi autocomplete argumen subcommand pada '/execute <selector> run <cmd> <args...>'
@@ -499,6 +507,14 @@ public static class SuggestionEngine
             if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
                 addItem(key, tip);
+            }
+            else if (prefix.Length > 0 && !prefix.StartsWith('/') && key.StartsWith('/'))
+            {
+                var strippedKey = key[1..];
+                if (strippedKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    addItem(key, tip);
+                }
             }
         }
     }

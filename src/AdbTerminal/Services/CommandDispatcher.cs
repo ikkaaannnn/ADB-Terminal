@@ -57,13 +57,93 @@ public sealed class CommandDispatcher
 
         var ts = DateTime.Now.ToString("HH:mm:ss");
 
+        // Normal Terminal Behavior: Allow running commands directly with or without leading '/'
         if (!trimmed.StartsWith('/'))
         {
-            emit(ChatLine.Of(
-                new ChatSegment($"[{ts}] ", ChatColor.DarkGray),
-                new ChatSegment($"<{CurrentUser}> ", ChatColor.Green),
-                new ChatSegment(trimmed, ChatColor.White)));
-            return;
+            var rawTokens = SplitCommandLine(trimmed);
+            if (rawTokens.Count > 0)
+            {
+                var first = rawTokens[0].ToLowerInvariant();
+
+                if (first == "adb")
+                {
+                    if (rawTokens.Count == 1 || (rawTokens.Count == 2 && rawTokens[1].Equals("devices", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        trimmed = "/dev list";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("shell", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var shellSub = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = string.IsNullOrEmpty(shellSub) ? "/execute @s run /" : $"/execute @s run /{shellSub}";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("install", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var instArgs = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = $"/install {instArgs}";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("push", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var pushArgs = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = $"/file push {pushArgs}";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("pull", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var pullArgs = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = $"/file pull {pullArgs}";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("reboot", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var rebArgs = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = $"/reboot {rebArgs}";
+                    }
+                    else if (rawTokens.Count >= 2 && rawTokens[1].Equals("logcat", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var logArgs = string.Join(" ", rawTokens.Skip(2));
+                        trimmed = $"/log {logArgs}";
+                    }
+                    else
+                    {
+                        // Direct raw ADB command execution
+                        var adbArgs = string.Join(" ", rawTokens.Skip(1));
+                        var tag = string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[{targetSerial}]";
+                        emit(ChatLine.Single($"{tag} adb {adbArgs}", ChatColor.Cyan));
+                        if (!string.IsNullOrEmpty(targetSerial))
+                        {
+                            adbArgs = $"-s {targetSerial} {adbArgs}";
+                        }
+                        await _adb.RunAdbAsync(adbArgs, emit, ct).ConfigureAwait(false);
+                        return;
+                    }
+                }
+                else if (first == "fastboot")
+                {
+                    var fbArgs = string.Join(" ", rawTokens.Skip(1));
+                    trimmed = $"/fastboot {fbArgs}";
+                }
+                else
+                {
+                    var testSlash = "/" + trimmed;
+                    var testTokens = SplitCommandLine(testSlash);
+                    if (testTokens.Count > 0)
+                    {
+                        var testCmd = testTokens[0].ToLowerInvariant();
+                        if (HelpCatalog.Entries.Any(e => e.Command.Equals(testCmd, StringComparison.OrdinalIgnoreCase)) ||
+                            HelpCatalog.AliasMap.ContainsKey(testCmd))
+                        {
+                            trimmed = testSlash;
+                        }
+                        else
+                        {
+                            // Pass to raw ADB / shell execution
+                            var tag = string.IsNullOrEmpty(targetSerial) ? "[ADB]" : $"[{targetSerial}]";
+                            emit(ChatLine.Single($"{tag} adb {trimmed}", ChatColor.Cyan));
+                            var rawAdbArgs = string.IsNullOrEmpty(targetSerial) ? trimmed : $"-s {targetSerial} {trimmed}";
+                            await _adb.RunAdbAsync(rawAdbArgs, emit, ct).ConfigureAwait(false);
+                            return;
+                        }
+                    }
+                }
+            }
         }
 
         var tokens = SplitCommandLine(trimmed);

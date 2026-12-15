@@ -306,7 +306,7 @@
                     CornerRadius="20" Margin="8,0,8,8" Height="38" Padding="12,0" Effect="{StaticResource CouiCardShadow}">
                 <Grid VerticalAlignment="Center">
                     <!-- Placeholder when input is empty -->
-                    <TextBlock x:Name="PlaceholderText" Text="Ketik / untuk perintah..."
+                    <TextBlock x:Name="PlaceholderText" Text="Ketik perintah terminal (mis. adb devices, /help)..."
                                Foreground="#6E7282" FontFamily="{StaticResource CouiFont}"
                                FontSize="{DynamicResource InputFontSize}" VerticalAlignment="Center"
                                IsHitTestVisible="False"/>
